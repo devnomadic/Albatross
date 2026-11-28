@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Albatross.Services
 {
@@ -123,6 +125,85 @@ namespace Albatross.Services
                 .TrimEnd('=')
                 .Replace('+', '-')
                 .Replace('/', '_');
+        }
+
+        /// <summary>
+        /// Detects the encoding of a URL-scan target taken from a query string and decodes it.
+        /// Mirrors the worker's decodeScanTarget: plain, percent-encoded, base64, base64url or hex http(s) URLs.
+        /// The input must be the raw (not form-decoded) value, since form decoding turns base64 '+' into a space.
+        /// </summary>
+        /// <param name="raw">Raw parameter value</param>
+        /// <param name="url">Decoded http(s) URL when successful</param>
+        /// <param name="encoding">plain, percent, base64, base64url or hex</param>
+        public static bool TryDecode(string? raw, out string url, out string encoding)
+        {
+            url = string.Empty;
+            encoding = string.Empty;
+            var value = raw?.Trim() ?? string.Empty;
+            if (value.Length == 0 || value.Length > MaxUrlLength * 2) return false;
+
+            static bool IsHttpUrl(string s) => LooksLikeUrl(s) && !s.Any(char.IsWhiteSpace);
+
+            if (IsHttpUrl(value))
+            {
+                url = value;
+                encoding = "plain";
+                return true;
+            }
+
+            if (value.StartsWith("http%3a%2f%2f", StringComparison.OrdinalIgnoreCase) ||
+                value.StartsWith("https%3a%2f%2f", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var decoded = Uri.UnescapeDataString(value);
+                    if (IsHttpUrl(decoded))
+                    {
+                        url = decoded;
+                        encoding = "percent";
+                        return true;
+                    }
+                }
+                catch (UriFormatException) { /* fall through */ }
+            }
+
+            var strictUtf8 = new UTF8Encoding(false, true);
+
+            if (Regex.IsMatch(value, "^[A-Za-z0-9+/_-]+={0,2}$"))
+            {
+                try
+                {
+                    var b64 = value.Replace('-', '+').Replace('_', '/');
+                    b64 = b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=');
+                    var decoded = strictUtf8.GetString(Convert.FromBase64String(b64)).Trim();
+                    if (IsHttpUrl(decoded))
+                    {
+                        url = decoded;
+                        var isUrlSafe = value.Contains('-') || value.Contains('_');
+                        encoding = isUrlSafe || !value.EndsWith('=') ? "base64url" : "base64";
+                        return true;
+                    }
+                }
+                catch (FormatException) { /* fall through */ }
+                catch (ArgumentException) { /* invalid UTF-8 */ }
+            }
+
+            if (value.Length % 2 == 0 && Regex.IsMatch(value, "^[0-9a-fA-F]+$"))
+            {
+                try
+                {
+                    var decoded = strictUtf8.GetString(Convert.FromHexString(value)).Trim();
+                    if (IsHttpUrl(decoded))
+                    {
+                        url = decoded;
+                        encoding = "hex";
+                        return true;
+                    }
+                }
+                catch (ArgumentException) { /* invalid UTF-8 */ }
+            }
+
+            return false;
         }
 
         /// <summary>

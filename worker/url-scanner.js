@@ -2678,7 +2678,7 @@ const CMS_KEYWORDS = [
   ['Concrete CMS', kw(`${POWERED_BY}concrete(?:\\s*cms|5)`), 'credit line'],
   ['Sitefinity', /Telerik\.Sitefinity|data-sf-element|sf_pagesitemap/i, 'Sitefinity markup'],
   ['DNN (DotNetNuke)', /\/DesktopModules\/|dnn_ContentPane|DNN Platform/i, 'DNN markup'],
-  ['Kentico', /\/CMSPages\/|CMSPreferredCulture|\/kentico\//i, 'Kentico markup'],
+  ['Kentico', /\bkentico\b|\/CMSPages\/|CMSPreferredCulture|\/kentico\//i, 'Kentico markup'],
   ['Blogger', /blogger\.com\/static|<b:skin|blogblog\.com/i, 'Blogger assets'],
   ['Weebly', /editmysite\.com|_W\.configDomain/i, 'Weebly assets'],
   ['GoDaddy Website Builder', /img1\.wsimg\.com|GoDaddy Website Builder/i, 'GoDaddy assets'],

@@ -624,7 +624,8 @@ namespace Albatross.Services
         /// <param name="url">Absolute http(s) URL to scan</param>
         /// <param name="enableAI">Include a Workers AI assessment</param>
         /// <param name="screenshot">Capture a screenshot via Cloudflare Browser Rendering</param>
-        public async Task<UrlScanResult> ScanUrlAsync(string url, bool enableAI = true, bool screenshot = true)
+        /// <param name="aiModel">Optional Workers AI model override. Defaults to the worker's configured model when omitted</param>
+        public async Task<UrlScanResult> ScanUrlAsync(string url, bool enableAI = true, bool screenshot = true, string? aiModel = null)
         {
             if (!UrlScanInput.TryValidate(url, out var normalizedUrl, out var validationError))
             {
@@ -635,6 +636,7 @@ namespace Albatross.Services
             var requestUrl = $"{_cloudflareWorkerUrl}?url={encodedUrl}" +
                              $"&enableAI={enableAI.ToString().ToLower()}" +
                              $"&screenshot={screenshot.ToString().ToLower()}" +
+                             (string.IsNullOrEmpty(aiModel) ? "" : $"&aimodel={Uri.EscapeDataString(aiModel)}") +
                              $"&timestamp={GetTimestamp()}";
 
             Console.WriteLine($"Scanning URL: {normalizedUrl} (base64url: {encodedUrl})");

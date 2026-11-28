@@ -24,7 +24,7 @@
         <div class="api-header">
             <div class="api-container">
                 <h1 class="api-title">🔌 Albatross API</h1>
-                <p class="api-description">Interactive IP Address Analysis & Reputation API</p>
+                <p class="api-description">Interactive IP Address Analysis, Reputation & URL Scanning API</p>
             </div>
         </div>
 
@@ -34,7 +34,9 @@
                 <div style="color: #d4d4d4;">
                     Comprehensive IP address analysis including cloud provider detection, 
                     abuse reputation checking via AbuseIPDB, ASN information from Cloudflare Radar, and 
-                    AI-powered risk assessment.
+                    AI-powered risk assessment. The same endpoint also runs passive URL security scans: pass the
+                    target in the <code>url</code> parameter (base64url preferred) and the response is a URL scan
+                    report instead of IP analysis.
                 </div>
             </div>
 
@@ -45,7 +47,52 @@
                 </div>
                 <div class="endpoint-body">
                     <h3 class="section-title">Parameters</h3>
-                    
+
+                    <div class="parameter-group">
+                        <div class="parameter-header">
+                            <span class="parameter-name">Request type</span>
+                        </div>
+                        <div class="parameter-description">
+                            IP analysis uses <code>ipaddress</code>. URL scan uses <code>url</code> and returns a URL scan report.
+                        </div>
+                        <select class="form-select" @bind="scanMode">
+                            <option value="ip">IP analysis</option>
+                            <option value="url">URL scan</option>
+                        </select>
+                    </div>
+
+                    @if (scanMode == "url")
+                    {
+                    <div class="parameter-group">
+                        <div class="parameter-header">
+                            <span class="parameter-name">url</span>
+                            <span class="parameter-required">REQUIRED</span>
+                        </div>
+                        <div class="parameter-description">
+                            The http(s) URL to scan. Enter it in plain form; it is sent base64url-encoded. The API also accepts
+                            base64, hex, percent-encoded and plain URLs. Private, loopback and internal targets are rejected,
+                            and only ports 80, 443, 8080 and 8443 are allowed. Aliases: <code>scanurl</code>, <code>target</code>.
+                        </div>
+                        <input type="text" class="form-control" placeholder="e.g., https://example.com/" @bind="targetUrl" />
+                        <div class="example-box">Example: https://example.com/ → url=aHR0cHM6Ly9leGFtcGxlLmNvbS8</div>
+                    </div>
+
+                    <div class="parameter-group">
+                        <div class="parameter-header">
+                            <span class="parameter-name">screenshot</span>
+                            <span class="parameter-optional">OPTIONAL</span>
+                        </div>
+                        <div class="parameter-description">
+                            Capture a screenshot of the page with Cloudflare Browser Rendering, returned as a base64 JPEG data URL. Default: true.
+                        </div>
+                        <select class="form-select" @bind="screenshot">
+                            <option value="true">true (default)</option>
+                            <option value="false">false</option>
+                        </select>
+                    </div>
+                    }
+                    else
+                    {
                     <div class="parameter-group">
                         <div class="parameter-header">
                             <span class="parameter-name">ipaddress</span>
@@ -100,6 +147,7 @@
                             <option value="false">false</option>
                         </select>
                     </div>
+                    }
 
                     <div class="parameter-group">
                         <div class="parameter-header">
@@ -107,7 +155,8 @@
                             <span class="parameter-optional">OPTIONAL</span>
                         </div>
                         <div class="parameter-description">
-                            Enable AI-powered risk analysis using Cloudflare Workers AI. Default: true.
+                            Enable AI-powered risk analysis using Cloudflare Workers AI. Default: true. For URL scans the
+                            AI assessment is returned in <code>aiAssessment</code>.
                         </div>
                         <select class="form-select" @bind="enableAi">
                             <option value="true">true (default)</option>
@@ -216,9 +265,17 @@
                         <strong style="color: #9cdcfe;">With AI Model Override:</strong>
                         <div class="example-box">GET /api?ipaddress=8.8.8.8&aimodel=@@cf/openai/gpt-oss-20b</div>
                     </div>
-                    <div style="margin-bottom: 1.5rem;">
+                    <div style="margin-bottom: 1rem;">
                         <strong style="color: #9cdcfe;">Full Parameters:</strong>
                         <div class="example-box">GET /api?ipaddress=1.1.1.1&cloudprovider=azure&maxageindays=30&verbose=true&enableai=true&aimodel=@@cf/openai/gpt-oss-120b</div>
+                    </div>
+                    <div style="margin-bottom: 1rem;">
+                        <strong style="color: #9cdcfe;">URL Scan (base64url-encoded https://example.com/):</strong>
+                        <div class="example-box">GET /api?url=aHR0cHM6Ly9leGFtcGxlLmNvbS8&enableai=true</div>
+                    </div>
+                    <div style="margin-bottom: 1.5rem;">
+                        <strong style="color: #9cdcfe;">URL Scan without Screenshot or AI:</strong>
+                        <div class="example-box">GET /api?url=aHR0cHM6Ly9leGFtcGxlLmNvbS8&screenshot=false&enableai=false</div>
                     </div>
                     <div style="padding-top: 1rem; border-top: 1px solid #3e3e42;">
                         <strong style="color: #9cdcfe;">📄 OpenAPI Specification:</strong>
@@ -284,7 +341,10 @@ else
     private string enableAi = "true";
     private string aiModel = "";
     private string apiHostname = "current";
-    
+    private string scanMode = "ip";
+    private string targetUrl = "";
+    private string screenshot = "true";
+
     private bool isInteractiveMode = false;
     private bool isLoading = false;
     private bool isSuccess = false;
@@ -299,8 +359,14 @@ else
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
         
         var queryIpAddress = query["ipaddress"];
-        
-        if (string.IsNullOrEmpty(queryIpAddress))
+        var scanTarget = FindUrlScanTarget(uri);
+
+        if (scanTarget != null)
+        {
+            isInteractiveMode = false;
+            await ExecuteUrlScanFromQuery(scanTarget.Value.Raw, query);
+        }
+        else if (string.IsNullOrEmpty(queryIpAddress))
         {
             isInteractiveMode = true;
         }
@@ -311,8 +377,179 @@ else
         }
     }
 
+    /// <summary>
+    /// Finds a URL-scan target in the raw query string, mirroring the worker's extractScanTarget:
+    /// url / scanurl / target first, then an (optionally encoded) URL supplied in ipaddress.
+    /// Raw values are used because form decoding would turn base64 '+' into a space.
+    /// </summary>
+    private static (string Raw, string Param)? FindUrlScanTarget(Uri uri)
+    {
+        var byLowerKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = pair.Split('=', 2);
+            var key = Uri.UnescapeDataString(parts[0]).ToLowerInvariant();
+            var value = parts.Length > 1 ? parts[1] : string.Empty;
+            byLowerKey.TryAdd(key, value);
+        }
+
+        foreach (var key in new[] { "url", "scanurl", "target" })
+        {
+            if (byLowerKey.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
+                return (value.Trim(), key);
+        }
+
+        if (byLowerKey.TryGetValue("ipaddress", out var ipValue) &&
+            Albatross.Services.UrlScanInput.TryDecode(DecodeRawValue(ipValue), out _, out _))
+        {
+            return (ipValue.Trim(), "ipaddress");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Percent-decodes a raw query value unless it is a percent-encoded URL (which TryDecode handles itself).
+    /// Unlike form decoding, '+' is preserved so base64 values survive.
+    /// </summary>
+    private static string DecodeRawValue(string raw)
+    {
+        if (raw.StartsWith("http%3a", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("https%3a", StringComparison.OrdinalIgnoreCase))
+            return raw;
+        try { return Uri.UnescapeDataString(raw); }
+        catch (UriFormatException) { return raw; }
+    }
+
+    private async Task ExecuteUrlScanFromQuery(string rawTarget, System.Collections.Specialized.NameValueCollection query)
+    {
+        var startTime = Stopwatch.StartNew();
+        var requestId = Guid.NewGuid().ToString("N").Substring(0, 16);
+
+        try
+        {
+            if (!Albatross.Services.UrlScanInput.TryDecode(DecodeRawValue(rawTarget), out var decodedUrl, out _))
+            {
+                jsonOutput = BuildErrorResponse("Invalid parameter: url must be an http(s) URL, or a base64, base64url, hex or percent-encoded http(s) URL.", "INVALID_URL", 400, requestId, startTime);
+                return;
+            }
+
+            if (!Albatross.Services.UrlScanInput.TryValidate(decodedUrl, out var normalizedUrl, out var validationError))
+            {
+                jsonOutput = BuildErrorResponse(validationError, "INVALID_URL", 400, requestId, startTime);
+                return;
+            }
+
+            var enableAiBool = (query["enableai"] ?? "true").ToLower() == "true";
+            var screenshotBool = (query["screenshot"] ?? "true").ToLower() != "false";
+            var aiModelValue = query["aimodel"];
+
+            var result = await AbuseIPDBService.ScanUrlAsync(normalizedUrl, enableAiBool, screenshotBool, string.IsNullOrEmpty(aiModelValue) ? null : aiModelValue);
+            jsonOutput = PrettyPrintJson(result.RawJson);
+        }
+        catch (Exception ex)
+        {
+            jsonOutput = BuildErrorResponse($"URL scan failed: {ex.Message}", "SCAN_FAILED", 500, requestId, startTime);
+        }
+    }
+
+    private async Task ExecuteUrlScan()
+    {
+        jsonOutput = string.Empty;
+        requestUrl = string.Empty;
+
+        var startTime = Stopwatch.StartNew();
+        var requestId = Guid.NewGuid().ToString("N").Substring(0, 16);
+
+        if (!Albatross.Services.UrlScanInput.TryValidate(targetUrl, out var normalizedUrl, out var validationError))
+        {
+            jsonOutput = BuildErrorResponse(validationError, string.IsNullOrWhiteSpace(targetUrl) ? "MISSING_PARAMETER" : "INVALID_URL", 400, requestId, startTime);
+            isSuccess = false;
+            showResponse = true;
+            await InvokeAsync(StateHasChanged);
+            await JSRuntime.InvokeVoidAsync("highlightApiResponse");
+            return;
+        }
+
+        isLoading = true;
+        await InvokeAsync(StateHasChanged);
+
+        var baseUri = apiHostname == "current" ? NavigationManager.BaseUri.TrimEnd('/') : $"https://{apiHostname}";
+        bool enableAiBool = enableAi.ToLower() == "true";
+        bool screenshotBool = screenshot.ToLower() != "false";
+
+        // enableai is always sent explicitly: the worker only runs AI for URL scans when enableai=true
+        var queryParams = new List<string>
+        {
+            $"url={Albatross.Services.UrlScanInput.ToBase64Url(normalizedUrl)}",
+            $"enableai={enableAiBool.ToString().ToLower()}"
+        };
+        if (!screenshotBool)
+            queryParams.Add("screenshot=false");
+        if (!string.IsNullOrEmpty(aiModel))
+            queryParams.Add($"aimodel={Uri.EscapeDataString(aiModel)}");
+
+        requestUrl = $"{baseUri}/api?{string.Join("&", queryParams)}";
+
+        try
+        {
+            string rawJson;
+            if (apiHostname != "current")
+            {
+                var response = await Http.GetAsync(requestUrl);
+                rawJson = await response.Content.ReadAsStringAsync();
+                isSuccess = response.IsSuccessStatusCode;
+            }
+            else
+            {
+                var result = await AbuseIPDBService.ScanUrlAsync(normalizedUrl, enableAiBool, screenshotBool, string.IsNullOrEmpty(aiModel) ? null : aiModel);
+                rawJson = result.RawJson;
+                isSuccess = true;
+            }
+
+            jsonOutput = PrettyPrintJson(rawJson);
+            showResponse = true;
+        }
+        catch (Exception ex)
+        {
+            jsonOutput = BuildErrorResponse($"URL scan failed: {ex.Message}", "SCAN_FAILED", 500, requestId, startTime);
+            isSuccess = false;
+            showResponse = true;
+        }
+        finally
+        {
+            executionTime = startTime.ElapsedMilliseconds;
+            isLoading = false;
+            await InvokeAsync(StateHasChanged);
+            await Task.Delay(100);
+            await JSRuntime.InvokeVoidAsync("highlightApiResponse");
+        }
+    }
+
+    private static string PrettyPrintJson(string rawJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            });
+        }
+        catch (JsonException)
+        {
+            return rawJson;
+        }
+    }
+
     private async Task ExecuteApiCall()
     {
+        if (scanMode == "url")
+        {
+            await ExecuteUrlScan();
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(ipAddress))
         {
             jsonOutput = BuildErrorResponse("Missing required parameter: ipaddress", "MISSING_PARAMETER", 400, "", new Stopwatch());

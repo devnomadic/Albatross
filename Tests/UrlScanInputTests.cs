@@ -96,5 +96,32 @@ namespace Albatross.Tests
         {
             Assert.Equal(input, UrlScanInput.FromBase64Url(UrlScanInput.ToBase64Url(input)));
         }
+
+        [Theory]
+        [InlineData("https://example.com/", "https://example.com/", "plain")]
+        [InlineData("https%3A%2F%2Fexample.com%2F", "https://example.com/", "percent")]
+        [InlineData("aHR0cHM6Ly9leGFtcGxlLmNvbS8", "https://example.com/", "base64url")]
+        [InlineData("aHR0cHM6Ly9leGFtcGxlLmNvbS8_YT0x", "https://example.com/?a=1", "base64url")]
+        [InlineData("aHR0cHM6Ly9leGFtcGxlLmNvbS8/YT0x", "https://example.com/?a=1", "base64url")]
+        [InlineData("aHR0cHM6Ly9leGFtcGxlLmNvbS9hYg==", "https://example.com/ab", "base64")]
+        [InlineData("68747470733a2f2f6578616d706c652e636f6d2f", "https://example.com/", "hex")]
+        public void TryDecode_DetectsEncoding(string raw, string expectedUrl, string expectedEncoding)
+        {
+            Assert.True(UrlScanInput.TryDecode(raw, out var url, out var encoding));
+            Assert.Equal(expectedUrl, url);
+            Assert.Equal(expectedEncoding, encoding);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("8.8.8.8")]
+        [InlineData("2001:4860:4860::8888")]
+        [InlineData("example.com")]
+        [InlineData("ZXhhbXBsZS5jb20")] // base64url of "example.com" (no scheme)
+        [InlineData("ftp://example.com/")]
+        public void TryDecode_RejectsNonUrls(string raw)
+        {
+            Assert.False(UrlScanInput.TryDecode(raw, out _, out _));
+        }
     }
 }

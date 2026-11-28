@@ -22,18 +22,36 @@
   "paths": {
     "/api": {
       "get": {
-        "summary": "Analyze IP Address",
-        "description": "Returns comprehensive analysis of an IP address including cloud provider detection, abuse reputation, ASN information, and AI-powered risk assessment.",
+        "summary": "Analyze IP Address or Scan URL",
+        "description": "Returns comprehensive analysis of an IP address including cloud provider detection, abuse reputation, ASN information, and AI-powered risk assessment. When a URL target is supplied (via 'url', 'scanurl', 'target', or an encoded URL in 'ipaddress') the endpoint instead runs a passive security scan and returns a UrlScanResponse. Only 'enableai', 'aimodel' and 'screenshot' apply to URL scans.",
         "operationId": "analyzeIP",
         "parameters": [
           {
             "name": "url",
             "in": "query",
             "required": false,
-            "description": "Target URL for a passive security scan. Accepts base64url (preferred), base64, hex, percent-encoded or plain http(s) URLs. When present, the response is a URL scan report instead of IP analysis. Private, loopback and internal targets are rejected.",
+            "description": "Target URL for a passive security scan. Accepts base64url (preferred), base64, hex, percent-encoded or plain http(s) URLs (a plain URL containing '&' must be encoded). When present, the response is a URL scan report instead of IP analysis. Private, loopback and internal targets, URLs with credentials, and ports other than 80, 443, 8080 and 8443 are rejected. Maximum decoded length: 2048 characters.",
             "schema": {
               "type": "string",
               "example": "aHR0cHM6Ly9leGFtcGxlLmNvbS8"
+            }
+          },
+          {
+            "name": "scanurl",
+            "in": "query",
+            "required": false,
+            "description": "Alias for 'url'.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "description": "Alias for 'url'.",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -102,7 +120,7 @@
             "name": "enableai",
             "in": "query",
             "required": false,
-            "description": "Enable AI-powered risk analysis using Cloudflare Workers AI.",
+            "description": "Enable AI-powered risk analysis using Cloudflare Workers AI. Applies to IP analysis and URL scans. On the API hostnames (which call the worker directly) AI only runs when this is explicitly 'true'.",
             "schema": {
               "type": "boolean",
               "default": true
@@ -112,7 +130,7 @@
             "name": "aimodel",
             "in": "query",
             "required": false,
-            "description": "Override the Cloudflare Workers AI model used for risk analysis.",
+            "description": "Override the Cloudflare Workers AI model used for risk analysis (IP analysis and URL scans).",
             "schema": {
               "type": "string",
               "default": "@cf/openai/gpt-oss-120b",
@@ -319,7 +337,56 @@
           },
           "summary": {
             "type": "object",
-            "description": "finalUrl, statusCode, title, securityScore (0-100), riskLevel, findingCounts, durationMs"
+            "description": "finalUrl, statusCode, title, contentType, securityScore (0-100, null when the scan was fully blocked), riskLevel ('unknown' when fully blocked), scoreNote, scanBlocked, findingCounts, durationMs"
+          },
+          "scanBlocked": {
+            "type": "object",
+            "description": "Bot protection / WAF detection. When the scanner or browser was blocked, challenged or rate-limited, includes provider, kind (block, challenge, rate-limit), scope (scanner-request, browser, both), fetchBlocked, browserBlocked, statusCode, evidence and message.",
+            "properties": {
+              "blocked": {
+                "type": "boolean"
+              },
+              "provider": {
+                "type": "string",
+                "example": "Cloudflare"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "challenge",
+                  "rate-limit"
+                ]
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "scanner-request",
+                  "browser",
+                  "both"
+                ]
+              },
+              "fetchBlocked": {
+                "type": "boolean"
+              },
+              "browserBlocked": {
+                "type": "boolean",
+                "nullable": true
+              },
+              "statusCode": {
+                "type": "integer",
+                "nullable": true
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            }
           },
           "redirects": {
             "type": "object",
@@ -327,7 +394,40 @@
           },
           "http": {
             "type": "object",
-            "description": "HTTP/1.1, h2 and h3 support with evidence, HTTPS enforcement, selected headers, security header analysis, cookie flags"
+            "description": "HTTP/1.1, h2 and h3 support with evidence, HTTPS enforcement, selected headers, security header analysis"
+          },
+          "cookies": {
+            "type": "object",
+            "description": "Cookie inventory: total, firstParty, thirdParty, session, persistent, tracking, withIssues, byCategory, thirdPartyDomains, browserInspected, truncated and per-cookie items with flags and issues"
+          },
+          "offDomain": {
+            "type": "object",
+            "description": "Off-domain resources loaded by the page: request and domain counts, related domains, third-party scripts, scripts without SRI, insecure and failed requests, per-domain categories"
+          },
+          "cms": {
+            "type": "object",
+            "description": "CMS / platform detection",
+            "properties": {
+              "detected": {
+                "type": "boolean"
+              },
+              "primary": {
+                "type": "string",
+                "nullable": true,
+                "example": "WordPress"
+              },
+              "platforms": {
+                "type": "array",
+                "description": "Detected platforms with name, version (when identifiable), evidence and support status (e.g. supported, end-of-life)",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "affiliate": {
+            "type": "object",
+            "description": "Affiliate link / cookie-stuffing analysis: verdict (none, affiliate-tracking, affiliate-link, suspected-stuffing), suspectedStuffing, confidence, networks, navigation, background, impressions, affiliateCookies, browserInspected, note"
           },
           "tls": {
             "type": "object",
