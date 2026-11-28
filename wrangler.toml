@@ -1,7 +1,9 @@
 name = "abuseipdb"
 main = "cloudflare-worker.js"
 compatibility_date = "2024-06-08"
-compatibility_flags = ["nodejs_compat"]
+# enable_nodejs_fs_module: @cloudflare/puppeteer >= 2.0 imports node:fs at load time, which needs this flag
+# (or a compatibility_date of 2025-09-01 or later)
+compatibility_flags = ["nodejs_compat", "enable_nodejs_fs_module"]
 
 # Observability configuration (wrangler v3.88.0+)
 [observability.logs]
