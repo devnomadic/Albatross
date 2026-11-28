@@ -701,6 +701,13 @@ pre {
     gap: 8px;
 }
 
+/* The AWS logo's dark navy wordmark has a transparent background, so give it a light backing in dark mode */
+html[data-theme="dark"] .cloud-logos .logo-aws {
+    background-color: #ffffff;
+    border-radius: 4px;
+    padding: 2px 3px;
+}
+
 /* Wide screen display optimizations */
 @media (min-width: 1200px) {
     .content {

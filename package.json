@@ -23,11 +23,11 @@
   "author": "Your Name",
   "license": "MIT",
   "devDependencies": {
-    "wrangler": "^4.117.0"
+    "wrangler": "^4.169.0"
   },
   "overrides": {
-    "sharp": "0.35.3",
-    "undici": "7.29.0"
+    "sharp": "0.35.5",
+    "undici": "7.30.2"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -37,6 +37,6 @@
     "url": "https://github.com/yourusername/Albatross.git"
   },
   "dependencies": {
-    "@cloudflare/puppeteer": "^1.4.0"
+    "@cloudflare/puppeteer": "^2.0.1"
   }
 }
