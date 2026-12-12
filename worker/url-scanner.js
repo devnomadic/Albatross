@@ -2762,7 +2762,8 @@ function keywordMatches(texts, extraTexts = []) {
       const m = re.exec(text);
       if (!m) continue;
       const hit = hits.get(name) || { evidence: [], version: null };
-      const snippet = m[0].replace(/^<meta[^>]*content=["']/i, '').replace(/<!--|-->/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 80);
+      // Plain-text evidence: keep comment text (credit lines live there), drop markup and any stray angle brackets
+      const snippet = m[0].replace(/^<meta[^>]*content=["']/i, '').replace(/<!--|--!?>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 80);
       if (!hit.evidence.some((e) => e.startsWith(label))) hit.evidence.push(`${label}: "${snippet}"`);
       if (!hit.version && m[1]) hit.version = m[1];
       hits.set(name, hit);
@@ -3227,7 +3228,7 @@ export function detectBotBlock({ status, headers, html, title }) {
     const headerHit = sig.header && sig.header.exec(hdr);
     if (sig.requireBody ? bodyHit : (bodyHit || (headerHit && status >= 400))) {
       const evidence = [];
-      if (bodyHit) evidence.push(`page content: "${bodyHit[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 90)}"`);
+      if (bodyHit) evidence.push(`page content: "${bodyHit[0].replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 90)}"`);
       if (headerHit) evidence.push(`header ${headerHit[0].trim().substring(0, 80)}`);
       if (status) evidence.push(`HTTP ${status}`);
       // A "block" page that asks the visitor to solve a CAPTCHA is really a challenge
@@ -3236,7 +3237,14 @@ export function detectBotBlock({ status, headers, html, title }) {
     }
   }
   // Generic: an error status with a tiny page that talks about being blocked
-  const visible = (html || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  // Visible text for the heuristic below (never rendered as HTML). End tags may carry whitespace or junk
+  // ("</script >"), and stray angle brackets from malformed markup are dropped too.
+  const visible = (html || '')
+    .replace(/<script\b[\s\S]*?<\/script\b[^>]*>|<style\b[\s\S]*?<\/style\b[^>]*>/gi, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   if ((status === 403 || status === 429 || status === 503) && visible.length < 2000 && /access denied|forbidden|blocked|too many requests|rate limit|unusual traffic|not authori[sz]ed/i.test(visible)) {
     return {
       blocked: true,
