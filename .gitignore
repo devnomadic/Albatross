@@ -76,3 +76,13 @@ build-manifest.json
 *.swp
 *.swo
 *~
+# Per-user IDE settings (Visual Studio / MAUI .csproj.user, .suo)
+*.user
+*.suo
+
+# Signing keys (never commit)
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision

@@ -380,6 +380,27 @@ function detectIpIntelligence(abuseData) {
   };
 }
 
+// Query parameters that carry the link being scanned. Scanned links (often from QR codes) can contain
+// secrets such as password-reset or magic-login tokens, so their values must never reach the logs.
+const SCAN_TARGET_PARAMS = new Set(['url', 'scanurl', 'target']);
+
+/**
+ * Returns the request URL with scan-target values replaced by their length, for logging.
+ * Other parameters (ipaddress, timestamp, enableai, ...) are kept so requests stay debuggable.
+ */
+function redactUrlForLog(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const params = [...u.searchParams].map(([key, value]) =>
+      SCAN_TARGET_PARAMS.has(key.toLowerCase())
+        ? `${key}=<redacted ${value.length} chars>`
+        : `${key}=${value}`);
+    return `${u.origin}${u.pathname}${params.length ? '?' + params.join('&') : ''}`;
+  } catch {
+    return '<unparseable url>';
+  }
+}
+
 async function handleCombinedRequest(request, env) {
 
   // Get the request origin
@@ -451,14 +472,13 @@ async function handleCombinedRequest(request, env) {
   // Get the Worker-Token (HMAC token)
   const workerToken = request.headers.get('Worker-Token') || '';
   
-  // Debug: Log the full request URL for verification
-  console.log('Full request URL:', request.url);
-  console.log('URL search params:', new URL(request.url).searchParams.toString());
+  // Debug: log the request URL with any scanned link redacted
+  console.log('Request URL:', redactUrlForLog(request.url));
   console.log('Build info:', BUILD_INFO);
-  
+
   // Convert URL to lowercase for consistent HMAC generation
   const normalizedUrl = request.url.toLowerCase();
-  console.log('Normalized URL for HMAC:', normalizedUrl);
+  console.log('Normalized URL for HMAC:', redactUrlForLog(normalizedUrl));
   
   // Extract and validate timestamp before HMAC validation
   // Skip timestamp and HMAC validation for dedicated API hostnames

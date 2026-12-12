@@ -27,4 +27,12 @@
     <Compile Include="../Services/UrlScanInput.cs" Link="Shared/UrlScanInput.cs" />
   </ItemGroup>
 
+  <!-- MAUI-free parts of the mobile app (QR payload parsing and report mapping) -->
+  <ItemGroup>
+    <Compile Include="../Services/UrlScanModels.cs" Link="Shared/UrlScanModels.cs" />
+    <Compile Include="../Services/WorkerInfo.cs" Link="Shared/WorkerInfo.cs" />
+    <Compile Include="../Mobile/Albatross.Mobile/Services/QrPayload.cs" Link="Mobile/QrPayload.cs" />
+    <Compile Include="../Mobile/Albatross.Mobile/Services/ScanReport.cs" Link="Mobile/ScanReport.cs" />
+  </ItemGroup>
+
 </Project>

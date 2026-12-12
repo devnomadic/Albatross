@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:svc="clr-namespace:Albatross.Mobile.Services"
+             xmlns:conv="clr-namespace:Albatross.Mobile.Converters"
+             x:Class="Albatross.Mobile.Pages.HistoryPage"
+             x:Name="Page"
+             Title="History">
+
+    <ContentPage.Resources>
+        <conv:RiskColorConverter x:Key="RiskColor" />
+    </ContentPage.Resources>
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Clear" Clicked="OnClearClicked" />
+    </ContentPage.ToolbarItems>
+
+    <CollectionView x:Name="List" SelectionMode="Single" SelectionChanged="OnSelectionChanged" Margin="12,8">
+        <CollectionView.ItemsLayout>
+            <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+        </CollectionView.ItemsLayout>
+        <CollectionView.EmptyView>
+            <VerticalStackLayout Padding="32" Spacing="8" VerticalOptions="Center">
+                <Image WidthRequest="260" HeightRequest="48" Aspect="AspectFit" HorizontalOptions="Center" Margin="0,0,0,16"
+                       Source="{AppThemeBinding Light=albatross_pixel.png, Dark=albatross_pixel_dark.png}"
+                       SemanticProperties.Description="Pixel-art albatross" />
+                <Label Text="No scans yet" Style="{StaticResource Heading}" HorizontalTextAlignment="Center" />
+                <Label Text="Links you check will appear here so you can look at the result again later."
+                       Style="{StaticResource Muted}" HorizontalTextAlignment="Center" />
+            </VerticalStackLayout>
+        </CollectionView.EmptyView>
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="svc:HistoryEntry">
+                <SwipeView>
+                    <SwipeView.RightItems>
+                        <SwipeItems>
+                            <SwipeItem Text="Delete" BackgroundColor="{StaticResource RiskCritical}"
+                                       Invoked="OnDeleteInvoked" CommandParameter="{Binding .}" />
+                        </SwipeItems>
+                    </SwipeView.RightItems>
+                    <Border Style="{StaticResource Card}" Padding="14">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border StrokeThickness="0" StrokeShape="RoundRectangle 8" WidthRequest="52" HeightRequest="52"
+                                    BackgroundColor="{Binding RiskLevel, Converter={StaticResource RiskColor}}">
+                                <Label Text="{Binding Score, TargetNullValue='–'}" FontFamily="QuanticoBold" FontSize="20"
+                                       TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                <Label Text="{Binding DisplayTitle}" FontAttributes="Bold" MaxLines="1" LineBreakMode="TailTruncation" />
+                                <Label Text="{Binding Url}" Style="{StaticResource Muted}" MaxLines="1" LineBreakMode="MiddleTruncation" />
+                                <Label Style="{StaticResource Muted}" FontSize="12">
+                                    <Label.FormattedText>
+                                        <FormattedString>
+                                            <Span Text="{Binding RiskLabel}" FontAttributes="Bold" />
+                                            <Span Text="  ·  " />
+                                            <Span Text="{Binding WhenText}" />
+                                        </FormattedString>
+                                    </Label.FormattedText>
+                                </Label>
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+                </SwipeView>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+    </CollectionView>
+</ContentPage>

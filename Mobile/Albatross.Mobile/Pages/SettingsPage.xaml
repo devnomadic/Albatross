@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="Albatross.Mobile.Pages.SettingsPage"
+             Title="Settings">
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="12">
+
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="Scanning" Style="{StaticResource SectionTitle}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <VerticalStackLayout>
+                            <Label Text="AI assessment" />
+                            <Label Text="Adds a plain-language summary. Slower." Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                        <Switch x:Name="AiSwitch" Grid.Column="1" Toggled="OnToggled" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <VerticalStackLayout>
+                            <Label Text="Page screenshot" />
+                            <Label Text="Shows what the page looks like without opening it." Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                        <Switch x:Name="ScreenshotSwitch" Grid.Column="1" Toggled="OnToggled" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <VerticalStackLayout>
+                            <Label Text="Check links automatically" />
+                            <Label Text="Start the check as soon as a QR code is read." Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                        <Switch x:Name="AutoSwitch" Grid.Column="1" Toggled="OnToggled" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <VerticalStackLayout>
+                            <Label Text="Save history" />
+                            <Label Text="Keep the last 50 reports on this device." Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                        <Switch x:Name="HistorySwitch" Grid.Column="1" Toggled="OnToggled" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="API" Style="{StaticResource SectionTitle}" />
+                    <Picker x:Name="EnvironmentPicker" Title="Environment" SelectedIndexChanged="OnEnvironmentChanged" />
+                    <Entry x:Name="CustomUrlEntry" Placeholder="https://your-worker.example.com" Keyboard="Url"
+                           IsVisible="False" Completed="OnCustomUrlCompleted" Unfocused="OnCustomUrlUnfocused" />
+                    <Label x:Name="ApiUrlLabel" Style="{StaticResource Mono}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="About" Style="{StaticResource SectionTitle}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,0,6">
+                        <Border WidthRequest="56" HeightRequest="56" StrokeThickness="0" StrokeShape="RoundRectangle 14"
+                                BackgroundColor="#D6E9F8" Padding="5">
+                            <Image Source="albatross_icon.png" Aspect="AspectFit" SemanticProperties.Description="Albatross" />
+                        </Border>
+                        <Image Grid.Column="1" HeightRequest="24" HorizontalOptions="Start" VerticalOptions="Center" Aspect="AspectFit"
+                               Source="{AppThemeBinding Light=albatross_wordmark.png, Dark=albatross_wordmark_light.png}"
+                               SemanticProperties.Description="Albatross" />
+                    </Grid>
+                    <Label x:Name="VersionLabel" />
+                    <Label Text="Scanned links are sent to the Albatross API, which fetches them from its own servers. Your phone doesn't open the link unless you choose to."
+                           Style="{StaticResource Muted}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

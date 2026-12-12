@@ -4,10 +4,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <!-- Exclude Generated folder and Tests folder from automatic compilation -->
+  <!-- Exclude Generated, Tests and Mobile (separate MAUI app) folders from automatic compilation -->
   <ItemGroup>
     <Compile Remove="Generated/**/*.cs" />
     <Compile Remove="Tests/**/*.cs" />
+    <Compile Remove="Mobile/**" />
+    <Content Remove="Mobile/**" />
+    <None Remove="Mobile/**" />
+    <EmbeddedResource Remove="Mobile/**" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -1,0 +1,195 @@
+# Albatross mobile app (.NET MAUI): build, sign and (optionally) upload to Google Play.
+#
+#  - Pull requests touching the app: test + build only (no signing secrets needed).
+#  - Tag mobile-vX.Y.Z: signed .aab/.apk, kept as a run artifact, uploaded to the Play "internal" track.
+#  - Manual run (Actions tab): choose the Play track.
+#
+# Play upload only runs when the repository variable PLAY_UPLOAD_ENABLED is 'true'
+# (set it once the Play Console app exists and its first .aab has been uploaded by hand).
+#
+# Secrets:
+#   ANDROID_KEYSTORE_BASE64    base64 of the upload keystore
+#   ANDROID_KEYSTORE_PASSWORD  keystore/key password
+#   ANDROID_KEY_ALIAS          key alias (albatross-upload)
+#   PLAY_SERVICE_ACCOUNT_JSON  Google Cloud service account JSON with release access in Play Console
+name: Mobile Release
+
+on:
+  push:
+    tags: [ 'mobile-v*' ]
+  pull_request:
+    paths:
+      - 'Mobile/**'
+      - 'Services/UrlScanModels.cs'
+      - 'Services/UrlScanInput.cs'
+      - 'Services/WorkerInfo.cs'
+      - '.github/workflows/mobile-release.yml'
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Google Play track'
+        type: choice
+        options: [ internal, alpha, beta, production ]
+        default: internal
+      rollout:
+        description: 'Production rollout fraction (0.1 = 10%, empty = everyone)'
+        required: false
+        default: ''
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: Mobile/Albatross.Mobile/Albatross.Mobile.csproj
+  PACKAGE_NAME: com.devnomadic.albatross
+  PUBLISH_DIR: Mobile/Albatross.Mobile/bin/Release/net10.0-android/publish
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    # Covers the app's MAUI-free logic (QR parsing, report mapping) and the shared API models
+    - name: Test
+      run: dotnet test Tests/Albatross.Tests.csproj --configuration Release
+
+  android:
+    name: Android
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write   # create the GitHub Release on mobile-v* tags
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # tags, for release notes since the previous mobile-v* tag
+
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Install MAUI Android workload
+      run: dotnet workload install maui-android
+
+    - name: Install Android SDK packages
+      run: >
+        dotnet build ${{ env.PROJECT }} -t:InstallAndroidDependencies -f net10.0-android
+        -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
+
+    - name: Work out version
+      id: version
+      run: |
+        if [[ "$GITHUB_REF" == refs/tags/mobile-v* ]]; then
+          DISPLAY="${GITHUB_REF#refs/tags/mobile-v}"
+        else
+          DISPLAY="$(grep -oP '<ApplicationDisplayVersion>\K[^<]+' ${{ env.PROJECT }})"
+        fi
+        # Play needs a strictly increasing version code; the run number always grows
+        echo "display=$DISPLAY" >> "$GITHUB_OUTPUT"
+        echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+        echo "Version $DISPLAY (code ${{ github.run_number }})"
+
+    # Pull requests: just prove it builds
+    - name: Build
+      if: github.event_name == 'pull_request'
+      run: dotnet build ${{ env.PROJECT }} -f net10.0-android -c Release -p:AndroidSdkDirectory="$ANDROID_HOME"
+
+    - name: Restore upload keystore
+      if: github.event_name != 'pull_request'
+      env:
+        KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      run: |
+        if [ -z "$KEYSTORE_BASE64" ]; then
+          echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set"
+          exit 1
+        fi
+        echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+        echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
+
+    - name: Publish signed .aab and .apk
+      if: github.event_name != 'pull_request'
+      env:
+        ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      run: >
+        dotnet publish ${{ env.PROJECT }} -f net10.0-android -c Release
+        -p:AndroidSdkDirectory="$ANDROID_HOME"
+        -p:ApplicationDisplayVersion=${{ steps.version.outputs.display }}
+        -p:ApplicationVersion=${{ steps.version.outputs.code }}
+
+    - name: Remove keystore
+      if: always() && github.event_name != 'pull_request'
+      run: rm -f "$RUNNER_TEMP/upload.keystore"
+
+    - name: Keep build output
+      if: github.event_name != 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: albatross-android-${{ steps.version.outputs.display }}-${{ steps.version.outputs.code }}
+        path: |
+          ${{ env.PUBLISH_DIR }}/${{ env.PACKAGE_NAME }}-Signed.aab
+          ${{ env.PUBLISH_DIR }}/${{ env.PACKAGE_NAME }}-Signed.apk
+        retention-days: 30
+
+    # Tags only: a permanent GitHub Release with the sideloadable APK and its checksum.
+    # The .aab isn't installable, so it stays in the run artifact (and goes to Play).
+    - name: Create GitHub Release
+      if: startsWith(github.ref, 'refs/tags/mobile-v')
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DISPLAY_VERSION: ${{ steps.version.outputs.display }}
+        VERSION_CODE: ${{ steps.version.outputs.code }}
+      run: |
+        TAG="$GITHUB_REF_NAME"
+        APK_NAME="albatross-${DISPLAY_VERSION}.apk"
+        cp "${{ env.PUBLISH_DIR }}/${{ env.PACKAGE_NAME }}-Signed.apk" "$RUNNER_TEMP/$APK_NAME"
+        (cd "$RUNNER_TEMP" && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+        FILES=("$RUNNER_TEMP/$APK_NAME" "$RUNNER_TEMP/$APK_NAME.sha256")
+
+        # Re-running the workflow for the same tag replaces the files instead of failing
+        if gh release view "$TAG" >/dev/null 2>&1; then
+          gh release upload "$TAG" "${FILES[@]}" --clobber
+          exit 0
+        fi
+
+        NOTES="Android build ${DISPLAY_VERSION} (version code ${VERSION_CODE}).
+
+        **Install:** download \`${APK_NAME}\` on an Android 7.0+ phone and open it. You may need to allow installs from your browser or file manager, and Google Play Protect may warn about an unknown developer.
+        Uninstall any earlier copy first if it was installed from a different source (for example a debug build)."
+
+        ARGS=(--title "Albatross ${DISPLAY_VERSION} (Android)" --notes "$NOTES" --generate-notes)
+        # Release notes cover changes since the previous mobile release, not the web app's tags
+        PREV=$(git tag --list 'mobile-v*' --sort=-v:refname | grep -vxF "$TAG" | head -1 || true)
+        [ -n "$PREV" ] && ARGS+=(--notes-start-tag "$PREV")
+        # mobile-v1.2.0-beta.1 and similar are marked as pre-releases
+        [[ "$DISPLAY_VERSION" == *-* ]] && ARGS+=(--prerelease)
+
+        gh release create "$TAG" "${FILES[@]}" "${ARGS[@]}"
+
+    - name: Upload to Google Play
+      if: github.event_name != 'pull_request' && vars.PLAY_UPLOAD_ENABLED == 'true'
+      uses: r0adkll/upload-google-play@v1
+      with:
+        serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        packageName: ${{ env.PACKAGE_NAME }}
+        releaseFiles: ${{ env.PUBLISH_DIR }}/${{ env.PACKAGE_NAME }}-Signed.aab
+        releaseName: ${{ steps.version.outputs.display }} (${{ steps.version.outputs.code }})
+        track: ${{ inputs.track || 'internal' }}
+        status: ${{ inputs.rollout != '' && 'inProgress' || 'completed' }}
+        userFraction: ${{ inputs.rollout || '' }}

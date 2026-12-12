@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:scanner="clr-namespace:BarcodeScanning;assembly=BarcodeScanning.Native.Maui"
+             x:Class="Albatross.Mobile.Pages.ScanPage"
+             Title="Scan"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="Black">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- Camera fills the whole page; overlays sit on top -->
+        <scanner:CameraView x:Name="Camera"
+                            Grid.RowSpan="3"
+                            CameraFacing="Back"
+                            VibrationOnDetected="True"
+                            TapToFocusEnabled="True"
+                            ViewfinderMode="True"
+                            OnDetectionFinished="OnDetectionFinished" />
+
+        <!-- Top bar -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Padding="16,48,16,12" BackgroundColor="#CC0B1F33">
+            <Border WidthRequest="48" HeightRequest="48" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                    BackgroundColor="#D6E9F8" Padding="4" VerticalOptions="Center">
+                <Image Source="albatross_icon.png" Aspect="AspectFit" SemanticProperties.Description="Albatross" />
+            </Border>
+            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="4">
+                <Image Source="albatross_wordmark_light.png" HeightRequest="22" HorizontalOptions="Start" Aspect="AspectFit"
+                       SemanticProperties.Description="Albatross" />
+                <Label Text="Scan a QR code to check the link before you open it" FontSize="12" TextColor="#CCFFFFFF" />
+            </VerticalStackLayout>
+            <Button x:Name="TorchButton" Grid.Column="2" Text="Light" Clicked="OnTorchClicked"
+                    Style="{StaticResource SecondaryButton}" TextColor="White" BorderColor="White"
+                    SemanticProperties.Description="Toggle flashlight" />
+        </Grid>
+
+        <!-- Viewfinder frame -->
+        <Border Grid.Row="1" x:Name="Viewfinder" WidthRequest="250" HeightRequest="250"
+                HorizontalOptions="Center" VerticalOptions="Center"
+                Stroke="White" StrokeThickness="3" StrokeShape="RoundRectangle 20"
+                BackgroundColor="Transparent" InputTransparent="True" />
+
+        <!-- Camera permission denied -->
+        <Border Grid.Row="1" x:Name="PermissionPanel" IsVisible="False" Style="{StaticResource Card}"
+                Margin="24" VerticalOptions="Center">
+            <VerticalStackLayout Spacing="12">
+                <Label Text="Camera access needed" Style="{StaticResource Heading}" />
+                <Label Text="Allow camera access to scan QR codes. You can still check a link by typing it or choosing a photo." />
+                <Button Text="Open Settings" Clicked="OnOpenSettingsClicked" />
+            </VerticalStackLayout>
+        </Border>
+
+        <!-- Bottom panel -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" StrokeShape="RoundRectangle 20,20,0,0" Padding="20,20,20,32">
+            <Grid>
+                <!-- Idle -->
+                <Grid x:Name="IdlePanel" ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <Button Text="Type a link" Clicked="OnEnterLinkClicked" Style="{StaticResource SecondaryButton}" />
+                    <Button Grid.Column="1" Text="From photo" Clicked="OnFromPhotoClicked" Style="{StaticResource SecondaryButton}" />
+                </Grid>
+
+                <!-- Something was scanned -->
+                <VerticalStackLayout x:Name="DetectedPanel" IsVisible="False" Spacing="10">
+                    <Label x:Name="DetectedKind" Style="{StaticResource SectionTitle}" Margin="0" />
+                    <Label x:Name="DetectedValue" Style="{StaticResource Mono}" MaxLines="4" />
+                    <Label x:Name="DetectedNote" Style="{StaticResource Muted}" IsVisible="False" />
+                    <Button x:Name="AssessButton" Text="Check this link" Clicked="OnAssessClicked" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                        <Button Text="Scan again" Clicked="OnScanAgainClicked" Style="{StaticResource SecondaryButton}" />
+                        <Button Grid.Column="1" Text="Copy" Clicked="OnCopyClicked" Style="{StaticResource SecondaryButton}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>

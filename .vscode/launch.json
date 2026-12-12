@@ -10,6 +10,14 @@
             "name": "Launch and Debug Blazor WebAssembly Application",
             "request": "launch",
             "browser": "chrome"
+        },
+        {
+            // Starts the emulator if needed, builds, installs and debugs the mobile app (requires the .NET MAUI extension)
+            "name": "Albatross (Android)",
+            "type": "maui",
+            "request": "launch",
+            // No "project": the extension uses its startup project (Albatross.Mobile, the only app in the solution)
+            "preLaunchTask": "mobile: debug prelaunch"
         }
     ]
 }
