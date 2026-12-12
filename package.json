@@ -23,7 +23,7 @@
   "author": "Your Name",
   "license": "MIT",
   "devDependencies": {
-    "wrangler": "^4.169.0"
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "sharp": "0.35.5",
