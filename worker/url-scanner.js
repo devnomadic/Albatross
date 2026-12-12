@@ -3217,6 +3217,21 @@ function headerLines(headers) {
 }
 
 /**
+ * Removes <script> and <style> blocks. Repeats until nothing changes, so fragments left around a removed
+ * block (e.g. "<scr<script></script>ipt>") can't join up into a new block, and replaces each block with a
+ * space rather than nothing for the same reason.
+ */
+function removeScriptAndStyle(markup) {
+  const blocks = /<script\b[\s\S]*?<\/script\b[^>]*>|<style\b[\s\S]*?<\/style\b[^>]*>/gi;
+  let previous;
+  do {
+    previous = markup;
+    markup = markup.replace(blocks, ' ');
+  } while (markup !== previous);
+  return markup;
+}
+
+/**
  * Decide whether a response is a bot-protection / WAF page rather than the real site.
  */
 export function detectBotBlock({ status, headers, html, title }) {
@@ -3239,8 +3254,7 @@ export function detectBotBlock({ status, headers, html, title }) {
   // Generic: an error status with a tiny page that talks about being blocked
   // Visible text for the heuristic below (never rendered as HTML). End tags may carry whitespace or junk
   // ("</script >"), and stray angle brackets from malformed markup are dropped too.
-  const visible = (html || '')
-    .replace(/<script\b[\s\S]*?<\/script\b[^>]*>|<style\b[\s\S]*?<\/style\b[^>]*>/gi, '')
+  const visible = removeScriptAndStyle(html || '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/[<>]/g, ' ')
     .replace(/\s+/g, ' ')
