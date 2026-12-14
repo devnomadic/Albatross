@@ -24,6 +24,7 @@ namespace Albatross.Services
         [JsonPropertyName("offDomain")] public UrlScanOffDomain? OffDomain { get; set; }
         [JsonPropertyName("affiliate")] public UrlScanAffiliate? Affiliate { get; set; }
         [JsonPropertyName("domain")] public UrlScanDomain? Domain { get; set; }
+        [JsonPropertyName("blocklists")] public UrlScanBlocklists? Blocklists { get; set; }
         [JsonPropertyName("network")] public UrlScanNetwork? Network { get; set; }
         [JsonPropertyName("technologies")] public List<UrlScanTechnology>? Technologies { get; set; }
         [JsonPropertyName("content")] public UrlScanContent? Content { get; set; }
@@ -457,6 +458,47 @@ namespace Albatross.Services
     {
         [JsonPropertyName("host")] public string? Host { get; set; }
         [JsonPropertyName("requests")] public int Requests { get; set; }
+    }
+
+    /// <summary>
+    /// Domain blocklist check (HaGeZi DNS blocklists) for the target, its redirect hops and every
+    /// host the rendered page contacted.
+    /// </summary>
+    public class UrlScanBlocklists
+    {
+        [JsonPropertyName("source")] public string? Source { get; set; }
+        [JsonPropertyName("homepage")] public string? Homepage { get; set; }
+        [JsonPropertyName("license")] public string? License { get; set; }
+        [JsonPropertyName("checked")] public bool Checked { get; set; }
+        [JsonPropertyName("checkedHosts")] public int CheckedHosts { get; set; }
+        [JsonPropertyName("listed")] public bool Listed { get; set; }
+        [JsonPropertyName("lists")] public List<UrlScanBlocklist>? Lists { get; set; }
+        [JsonPropertyName("matches")] public List<UrlScanBlocklistMatch>? Matches { get; set; }
+        [JsonPropertyName("error")] public string? Error { get; set; }
+    }
+
+    public class UrlScanBlocklist
+    {
+        [JsonPropertyName("id")] public string? Id { get; set; }
+        [JsonPropertyName("name")] public string? Name { get; set; }
+        [JsonPropertyName("category")] public string? Category { get; set; }
+        [JsonPropertyName("description")] public string? Description { get; set; }
+        [JsonPropertyName("entries")] public int? Entries { get; set; }
+        [JsonPropertyName("version")] public string? Version { get; set; }
+        [JsonPropertyName("lastModified")] public string? LastModified { get; set; }
+        [JsonPropertyName("error")] public string? Error { get; set; }
+    }
+
+    public class UrlScanBlocklistMatch
+    {
+        [JsonPropertyName("host")] public string? Host { get; set; }
+        [JsonPropertyName("matchedDomain")] public string? MatchedDomain { get; set; }
+        /// <summary>target, redirect or resource</summary>
+        [JsonPropertyName("role")] public string? Role { get; set; }
+        [JsonPropertyName("listId")] public string? ListId { get; set; }
+        [JsonPropertyName("listName")] public string? ListName { get; set; }
+        /// <summary>threat, fake or popup</summary>
+        [JsonPropertyName("category")] public string? Category { get; set; }
     }
 
     public class UrlScanSecurityTxt

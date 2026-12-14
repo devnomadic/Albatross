@@ -558,6 +558,62 @@
                         </div>
 
                         <div class="url-scan-card">
+                            <div class="url-scan-card-title">🚫 Domain Blocklists</div>
+                            @if (scan.Blocklists is { Checked: true } bl)
+                            {
+                                var siteHits = bl.Matches?.Where(m => m.Role != "resource").ToList() ?? new();
+                                var resourceHits = bl.Matches?.Where(m => m.Role == "resource").ToList() ?? new();
+                                <div class="chip-row">
+                                    @if (siteHits.Any())
+                                    {
+                                        @foreach (var name in siteHits.Select(m => m.ListName).Distinct())
+                                        {
+                                            <span class="chip chip-bad">Listed: @name</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="chip chip-good">Site not listed</span>
+                                    }
+                                    @if (resourceHits.Any())
+                                    {
+                                        <span class="chip chip-bad">@resourceHits.Select(m => m.MatchedDomain).Distinct().Count() listed resource domain(s)</span>
+                                    }
+                                </div>
+                                @if (bl.Matches?.Any() == true)
+                                {
+                                    <table class="url-scan-table">
+                                        <thead><tr><th>Host</th><th>Seen as</th><th>List</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var m in bl.Matches.Take(25))
+                                            {
+                                                <tr>
+                                                    <td>@m.Host@(m.Host != m.MatchedDomain ? $" (via {m.MatchedDomain})" : "")</td>
+                                                    <td>@(m.Role == "target" ? "scanned site" : m.Role == "redirect" ? "redirect hop" : "page resource")</td>
+                                                    <td>@m.ListName</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                    @if (bl.Matches.Count > 25) { <div class="url-scan-muted">+@(bl.Matches.Count - 25) more</div> }
+                                }
+                                <div class="url-scan-muted mt-1">
+                                    Checked @bl.CheckedHosts host(s) against
+                                    @string.Join(", ", (bl.Lists ?? new()).Where(l => l.Error == null).Select(l => $"{l.Name} ({l.Entries:N0})")).
+                                    Source: <a href="@bl.Homepage" target="_blank" rel="noopener noreferrer">HaGeZi DNS Blocklists</a> (@bl.License)@((bl.Lists ?? new()).FirstOrDefault(l => l.Version != null) is { } v ? $", version {v.Version}" : "").
+                                </div>
+                                @foreach (var failed in (bl.Lists ?? new()).Where(l => l.Error != null))
+                                {
+                                    <div class="url-scan-muted">⚠️ @failed.Name list unavailable: @failed.Error</div>
+                                }
+                            }
+                            else
+                            {
+                                <div class="url-scan-muted">Blocklist check not available@(string.IsNullOrEmpty(scan.Blocklists?.Error) ? "" : $": {scan.Blocklists!.Error}").</div>
+                            }
+                        </div>
+
+                        <div class="url-scan-card">
                             <div class="url-scan-card-title">🌍 Hosting &amp; CDN</div>
                             <div class="chip-row">
                                 @if (scan.Network?.Cdn?.Detected == true)

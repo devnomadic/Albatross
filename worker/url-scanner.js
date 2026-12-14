@@ -10,6 +10,8 @@
  *   - Domain registration data (RDAP: creation/expiry date, registrar, age)
  *   - DNS (A/AAAA/CNAME/NS/MX/CAA/HTTPS, SPF, DMARC, DNSSEC)
  *   - Hosting network (ASN via Cloudflare Radar, abuse score via AbuseIPDB) and CDN detection
+ *   - Domain blocklists (HaGeZi threat intelligence / fake / pop-up ad lists) for the target,
+ *     every redirect hop and every host the rendered page contacted
  *   - Technology fingerprinting (frameworks, libraries, server software + versions) matched
  *     against a small static table of known-vulnerable / end-of-life versions
  *   - Security headers, cookie flags, Subresource Integrity, mixed content, security.txt
@@ -18,6 +20,8 @@
  * Runtime-specific dependencies (cloudflare:sockets `connect`, @cloudflare/puppeteer) are
  * injected by the caller so this module can also be exercised under plain Node.js.
  */
+
+import { loadBlocklists, checkDomainBlocklists } from './domain-blocklists.js';
 
 export const SCAN_LIMITS = {
   maxRedirects: 10,
@@ -3456,6 +3460,29 @@ function buildFindings(report) {
     if (!dns.caa?.length) add('info', 'DNS', 'No CAA record', 'Any certificate authority may issue certificates for this domain.');
   }
 
+  // Domain blocklists (HaGeZi)
+  const blockMatches = report.blocklists?.matches || [];
+  const SITE_BLOCK_SEVERITY = { threat: 'critical', fake: 'high', popup: 'medium' };
+  const RESOURCE_BLOCK_SEVERITY = { threat: 'high', fake: 'medium', popup: 'low' };
+  const describeHits = (hits) => [...new Map(hits.map((m) => [m.host, m])).values()].slice(0, 6)
+    .map((m) => (m.host === m.matchedDomain ? m.host : `${m.host} (via ${m.matchedDomain})`)).join(', ');
+  for (const category of ['threat', 'fake', 'popup']) {
+    const siteHits = blockMatches.filter((m) => m.category === category && m.role !== 'resource');
+    if (siteHits.length) {
+      const listName = siteHits[0].listName;
+      const where = siteHits.some((m) => m.role === 'target') ? 'The scanned domain' : 'A domain in the redirect chain';
+      add(SITE_BLOCK_SEVERITY[category], 'Blocklists', `${where} is on the HaGeZi ${listName} blocklist`,
+        `${describeHits(siteHits)}. DNS filters using this list block the site for their users.`);
+    }
+    const siteHosts = new Set(siteHits.map((m) => m.matchedDomain));
+    const resourceHits = blockMatches.filter((m) => m.category === category && m.role === 'resource' && !siteHosts.has(m.matchedDomain));
+    if (resourceHits.length) {
+      const domains = new Set(resourceHits.map((m) => m.matchedDomain));
+      add(RESOURCE_BLOCK_SEVERITY[category], 'Blocklists', `Page contacts ${domains.size} domain(s) on the HaGeZi ${resourceHits[0].listName} blocklist`,
+        `${describeHits(resourceHits)}${domains.size > 6 ? ', …' : ''}`);
+    }
+  }
+
   // Network reputation
   for (const ip of report.network.ips || []) {
     if (typeof ip.abuseConfidenceScore === 'number' && ip.abuseConfidenceScore >= 50) {
@@ -3499,6 +3526,9 @@ async function runAiAssessment(env, model, report) {
     offDomain: report.offDomain ? { domains: report.offDomain.domainCount, scriptDomains: report.offDomain.scriptDomainCount, scriptsWithoutSri: report.offDomain.scriptsWithoutSri, byCategory: report.offDomain.byCategory } : null,
     affiliate: report.affiliate ? { verdict: report.affiliate.verdict, networks: report.affiliate.networks, backgroundRequests: report.affiliate.background.length } : null,
     cookies: report.cookies ? { total: report.cookies.total, thirdParty: report.cookies.thirdParty, tracking: report.cookies.tracking, byCategory: report.cookies.byCategory } : null,
+    blocklists: report.blocklists?.checked
+      ? { listsChecked: report.blocklists.lists.filter((l) => !l.error).map((l) => l.name), matches: report.blocklists.matches.slice(0, 15).map((m) => `${m.role} ${m.host} on ${m.listName}`) }
+      : null,
     findings: report.findings.slice(0, 25).map((f) => `[${f.severity}] ${f.title}`),
     pageTitle: report.content.title
   };
@@ -3512,7 +3542,7 @@ async function runAiAssessment(env, model, report) {
   "keyRisks": ["<risk>", "..."],
   "recommendations": ["<action>", "..."]
 }
-Consider domain age, redirects, TLS posture, outdated dependencies, missing security headers and hosting reputation. Do not invent facts not present in the data.
+Consider domain age, redirects, TLS posture, outdated dependencies, missing security headers, hosting reputation and domain blocklist listings (a target listed on a threat intelligence or fake-site list is strong evidence of phishing, malware or fraud). Do not invent facts not present in the data.
 
 Scan data:
 ${JSON.stringify(compact)}`;
@@ -3594,6 +3624,9 @@ export async function runUrlScan(rawTarget, options = {}) {
       body: { scanType: 'url', error: `URL not allowed: ${hostname} resolves to a private or reserved IP address`, input: { encoding: decoded.encoding, url: target.href } }
     };
   }
+
+  // Blocklists download (first scan per isolate) while the target is being probed
+  const blocklistsLoaded = options.domainBlocklists === false ? null : loadBlocklists();
 
   // Phase 2: everything that talks to the target, in parallel
   const tlsPort = target.protocol === 'https:' && target.port ? parseInt(target.port, 10) : 443;
@@ -3705,6 +3738,18 @@ export async function runUrlScan(rawTarget, options = {}) {
     ...(altSvc ? [`Alt-Svc: ${altSvc.substring(0, 120)}`] : [])
   ];
 
+  // Domain blocklists: the target, every redirect hop, then every host the page contacted
+  const blocklistHosts = [
+    { host: hostname, role: 'target' },
+    ...redirects.chain.map((hop) => ({ host: safeHost(hop.url), role: 'redirect' })),
+    { host: safeHost(finalUrl), role: 'redirect' },
+    ...(screenshot.success ? screenshot._requests || [] : []).map((req) => ({ host: safeHost(req.url), role: 'resource' })),
+    ...offDomain.domains.flatMap((d) => [d.domain, ...(d.hosts || [])].map((host) => ({ host, role: 'resource' })))
+  ].filter((h) => h.host);
+  const blocklists = blocklistsLoaded
+    ? await checkDomainBlocklists(blocklistsLoaded, blocklistHosts).catch((err) => ({ checked: false, matches: [], lists: [], error: err.message }))
+    : { checked: false, matches: [], lists: [], error: 'Blocklist check disabled' };
+
   const asnNames = ipIntel.map((i) => i.asnName).filter(Boolean);
   const cdn = detectCdn(headers, dns.cname, asnNames, { behindCloudflare });
 
@@ -3760,6 +3805,7 @@ export async function runUrlScan(rawTarget, options = {}) {
     }),
     tls,
     domain: { name: registrableDomain, registration, dns },
+    blocklists,
     network: { ips: ipIntel, cdn },
     technologies,
     content: pageIsHtml ? analyzeContent(pageHtml, finalUrl) : { title: null, scripts: { total: 0, external: 0, withoutSri: [] }, mixedContent: [], insecureForms: [], thirdPartyScriptHosts: [] },

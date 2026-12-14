@@ -140,6 +140,25 @@ namespace Albatross.Mobile.Services
                 if (!string.IsNullOrWhiteSpace(reg.Registrar)) facts.Add(new FactRow("Registrar", reg.Registrar!));
             }
 
+            var blocklists = r.Blocklists;
+            if (blocklists?.Checked == true)
+            {
+                var siteLists = blocklists.Matches?.Where(m => m.Role != "resource").Select(m => m.ListName).Distinct().ToList() ?? new();
+                var resourceDomains = blocklists.Matches?.Where(m => m.Role == "resource").Select(m => m.MatchedDomain).Distinct().Count() ?? 0;
+                if (siteLists.Count > 0)
+                {
+                    facts.Add(new FactRow("Blocklists", $"Listed on {string.Join(", ", siteLists)}", Warning: true));
+                }
+                else
+                {
+                    facts.Add(new FactRow("Blocklists", "Not listed"));
+                }
+                if (resourceDomains > 0)
+                {
+                    facts.Add(new FactRow("Blocklisted resources", $"Page contacts {resourceDomains} blocklisted domain(s)", Warning: true));
+                }
+            }
+
             var cert = r.Tls?.Certificate;
             if (cert is not null && string.IsNullOrEmpty(cert.Error))
             {
