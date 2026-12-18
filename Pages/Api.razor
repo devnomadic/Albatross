@@ -7,20 +7,11 @@
 @using System.Net
 @using System.Diagnostics
 
+@* Styles (css/api-swagger.css, css/api-json.css) and highlight.js are loaded from index.html so the
+   page is styled on first render; their rules are scoped to .api-page / .api-json-page. *@
 @if (isInteractiveMode)
 {
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/vs2015.min.css">
-        <link rel="stylesheet" href="/css/api-swagger.css">
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/json.min.js"></script>
-    </head>
-    <body>
+    <div class="api-page">
         <div class="api-header">
             <div class="api-container">
                 <h1 class="api-title">🔌 Albatross API</h1>
@@ -288,49 +279,13 @@
                 </div>
             </div>
         </div>
-
-        <script>
-            window.highlightApiResponse = function() {
-                const codeBlock = document.querySelector('#json-response');
-                if (codeBlock && typeof hljs !== 'undefined') {
-                    // Clear any existing highlighting
-                    codeBlock.removeAttribute('data-highlighted');
-                    codeBlock.className = 'language-json';
-                    // Get the text content and reset it to clear any HTML from previous highlighting
-                    const jsonText = codeBlock.textContent;
-                    codeBlock.textContent = jsonText;
-                    // Apply fresh highlighting
-                    hljs.highlightElement(codeBlock);
-                }
-            };
-        </script>
-    </body>
-    </html>
+    </div>
 }
 else
 {
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-        <link rel="stylesheet" href="/css/api-json.css">
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/json.min.js"></script>
-        <script>
-            window.highlightJson = function() {
-                const codeBlock = document.querySelector('#json-container code');
-                if (codeBlock && typeof hljs !== 'undefined') {
-                    const jsonText = codeBlock.textContent;
-                    codeBlock.textContent = jsonText;
-                    hljs.highlightElement(codeBlock);
-                }
-            };
-        </script>
-    </head>
-    <body>
-    <pre id="json-container"><code class="language-json">@jsonOutput</code></pre>
-    </body>
-    </html>
+    <div class="api-json-page">
+        <pre id="json-container"><code class="language-json">@jsonOutput</code></pre>
+    </div>
 }
 
 @code {
