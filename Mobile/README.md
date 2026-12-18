@@ -9,12 +9,12 @@ optional AI summary and a screenshot of the page.
 The app calls the worker's dedicated API hostnames, which skip the web app's HMAC and browser-origin checks:
 
 ```
-GET https://albatross-apipreview.devnomadic.com/?url=<base64url>&enableai=true&screenshot=true
+GET https://albatross-api.devnomadic.com/?url=<base64url>&enableai=true&screenshot=true
 ```
 
-**Preview** is the default because URL scanning isn't on production yet (production still answers
-`Missing required parameter: ipaddress`). After this branch is deployed, switch to **Production** in
-Settings, or change the default in `Services/AppSettings.cs`.
+**Production** (`albatross-api.devnomadic.com`) is the default. **Preview** (`albatross-apipreview.devnomadic.com`)
+and **Custom** can be chosen in Settings. Production needs a Worker build that includes URL scanning;
+an older build answers `Missing required parameter: ipaddress`.
 
 The response models (`Services/UrlScanModels.cs`, `WorkerInfo.cs`) and the URL validation and encoding
 (`Services/UrlScanInput.cs`) are shared with the Blazor app, so the two apps stay in step.

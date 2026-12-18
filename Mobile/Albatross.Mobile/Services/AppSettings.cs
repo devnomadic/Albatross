@@ -19,8 +19,8 @@ public sealed class AppSettings
 
     public ApiEnvironment Environment
     {
-        // Preview is the default until the URL scan feature is deployed to production
-        get => Enum.TryParse<ApiEnvironment>(_prefs.Get("api.environment", nameof(ApiEnvironment.Preview)), out var env) ? env : ApiEnvironment.Preview;
+        // Production is the default; Preview and Custom are opt-in from Settings
+        get => Enum.TryParse<ApiEnvironment>(_prefs.Get("api.environment", nameof(ApiEnvironment.Production)), out var env) ? env : ApiEnvironment.Production;
         set => _prefs.Set("api.environment", value.ToString());
     }
 
