@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+
+    <!-- Brand -->
+    <Color x:Key="Navy">#0B1F33</Color>
+    <Color x:Key="Accent">#2E9BFF</Color>
+    <Color x:Key="AccentDark">#1B6FC2</Color>
+
+    <!-- Surfaces -->
+    <Color x:Key="PageLight">#F4F6F9</Color>
+    <Color x:Key="PageDark">#0E1116</Color>
+    <Color x:Key="CardLight">#FFFFFF</Color>
+    <Color x:Key="CardDark">#1A1F27</Color>
+    <Color x:Key="BorderLight">#DDE3EA</Color>
+    <Color x:Key="BorderDark">#2C333D</Color>
+
+    <!-- Text -->
+    <Color x:Key="TextLight">#14202B</Color>
+    <Color x:Key="TextDark">#E8ECF1</Color>
+    <Color x:Key="MutedLight">#5B6875</Color>
+    <Color x:Key="MutedDark">#9AA5B1</Color>
+
+    <!-- Risk levels (badge backgrounds; white text passes contrast on each) -->
+    <Color x:Key="RiskCritical">#B42318</Color>
+    <Color x:Key="RiskHigh">#C4320A</Color>
+    <Color x:Key="RiskMedium">#A15C07</Color>
+    <Color x:Key="RiskLow">#1E7A46</Color>
+    <Color x:Key="RiskInfo">#475467</Color>
+</ResourceDictionary>

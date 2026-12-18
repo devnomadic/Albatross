@@ -1,11 +1,12 @@
-body {
+/* Loaded globally from index.html: every rule is scoped to .api-json-page so it only affects that page. */
+body:has(.api-json-page) {
     margin: 0;
     padding: 20px;
     background-color: #1e1e1e;
     font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
 }
 
-pre {
+.api-json-page pre {
     margin: 0;
     padding: 20px;
     background-color: #1e1e1e;
@@ -16,23 +17,23 @@ pre {
     border: none;
 }
 
-.hljs {
+.api-json-page .hljs {
     background: #1e1e1e;
     color: #dcdcdc;
 }
 
-.hljs-attr {
+.api-json-page .hljs-attr {
     color: #9cdcfe;
 }
 
-.hljs-string {
+.api-json-page .hljs-string {
     color: #ce9178;
 }
 
-.hljs-number {
+.api-json-page .hljs-number {
     color: #b5cea8;
 }
 
-.hljs-literal {
+.api-json-page .hljs-literal {
     color: #569cd6;
 }

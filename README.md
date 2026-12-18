@@ -4,6 +4,7 @@ A modern Blazor WebAssembly application that provides comprehensive IP address a
 
 ## Features
 
+- **URL Security Scanning**: Passive scan of any public URL: redirect chain, HTTP/1.1, HTTP/2 and HTTP/3 support, TLS 1.0-1.3 support and certificate details, domain registration age (RDAP), DNS (SPF, DMARC, CAA, DNSSEC), hosting IPs/ASN, CDN detection, framework and dependency fingerprinting with known-vulnerable versions flagged, security headers, cookie flags and a screenshot of the rendered page
 - **IP Abuse Checking**: Query the AbuseIPDB API to check if an IP address has been reported for malicious activity
 - **AI-Powered Reputation Analysis**: Advanced risk assessment using Cloudflare Workers AI with Llama 3.1 70B Instruct model
 - **Cloud IP Range Detection**: Identify if an IP address belongs to major cloud providers (AWS, Azure, GCP, Oracle Cloud)
@@ -93,7 +94,7 @@ If prerendering is working, you'll see the full app structure in the HTML source
 ## Setup and Development
 
 ### Prerequisites
-- .NET 8.0 SDK
+- .NET 10.0 SDK
 - Node.js 22.0.0 or higher (required for current Cloudflare Wrangler releases)
 - PowerShell (cross-platform)
 - AbuseIPDB API key
@@ -112,7 +113,7 @@ The project includes a comprehensive unit test suite to ensure IP range matching
 ### Test Coverage
 - **Total Tests**: 41 unit tests
 - **Test Framework**: xUnit 2.4.2
-- **Target Framework**: .NET 8.0
+- **Target Framework**: .NET 10.0
 - **Test Categories**:
   - IPv4 basic matching and validation
   - IPv6 basic matching and validation
@@ -351,6 +352,55 @@ Example AI Response:
     "timestamp": "2025-10-28T04:45:00.000Z"
   }
 }
+```
+
+## URL Security Scanning
+
+Enter a full `http://` or `https://` URL and press **Search** or Enter. The single Search button works out what to do from the input: a URL runs the security scan, and an IP address runs the cloud range lookup, plus the IP reputation check when **IP Rep** is on (or when the input ends in `;days`, e.g. `8.8.8.8;60`). The **IP Rep** and **AI** toggles are remembered in the browser.
+
+![Sample URL scan of https://jquery.com/](docs/images/url-scan-sample.jpg)
+
+### How it works
+
+1. The SPA validates the URL (scheme, no credentials, ports 80/443/8080/8443, no localhost, internal or private-IP targets) and sends it to the worker **base64url-encoded** in the `url` query parameter.
+2. The worker detects a URL target in `url`, `scanurl` or `target`, or an encoded URL supplied in `ipaddress`. It accepts plain, percent-encoded, base64, base64url and hex values, and routes them to a separate scan function in [worker/url-scanner.js](worker/url-scanner.js) instead of the IP analysis.
+3. The target value is read from the original-case query string, because the lowercased URL used for HMAC validation would corrupt base64. The HMAC still covers the whole query string.
+4. The scanner re-validates the URL and refuses hostnames that resolve to private or reserved addresses. It then runs these checks in parallel:
+
+| Area | Source |
+|------|--------|
+| Redirect chain, HTTPS downgrade, cross-domain hops | Manual hop-by-hop `fetch` (max 10 hops, 25s budget) |
+| HTTP/2 and HTTP/3 | TLS ALPN, DNS `HTTPS` record ALPN, `Alt-Svc` header |
+| TLS 1.0 / 1.1 / 1.2 / 1.3, cipher, certificate | Raw TLS ClientHello probes over `cloudflare:sockets`, with the leaf certificate parsed from the TLS 1.2 handshake |
+| Domain age, registrar, expiry | The registry's own RDAP service (found via the IANA bootstrap), then the registry's WHOIS server on port 43 for TLDs without RDAP (.io, .de, .nz, .jp, .co, .cn, .eu…), then rdap.org as a last resort |
+| A/AAAA/CNAME/NS/MX/CAA, SPF, DMARC, DNSSEC | Cloudflare DNS over HTTPS |
+| ASN and abuse score of hosting IPs | Cloudflare Radar, AbuseIPDB |
+| CDN | Response headers, CNAME chain, ASN names |
+| Frameworks and dependencies | Headers, cookies, HTML, script URLs, and JavaScript globals in the rendered page, matched against a small static table of known-vulnerable or end-of-life versions |
+| Cookies: first or third party, purpose and vendor, lifetime, Secure, HttpOnly and SameSite, issues | `Set-Cookie` on every redirect hop, plus all cookies seen by the rendering browser. Values are never collected |
+| CMS / platform | About 20 platforms detected (WordPress, Drupal, Joomla, Magento, Ghost, TYPO3, Umbraco, Craft, AEM, Sitecore, Shopify, Wix…). Versions come from generator tags, core asset `?ver=`/`?v=` parameters, asset layout or the WordPress RSS feed. When fingerprints find nothing, a keyword fallback matches footer credit lines ("Powered by …", only in footer, credit or copyright regions), platform signature comments and characteristic markup, labelled low or medium confidence. Keyword coverage includes traditional CMSs (SilverStripe, ExpressionEngine, Backdrop…), headless CMSs detected through the hosts serving their content (Contentful, Sanity, Strapi, Payload, Storyblok, Directus, Kontent.ai, Hygraph, Prismic, TinaCMS), enterprise DXPs (Optimizely, CoreMedia, Magnolia, Bloomreach, Liferay, OpenText), commerce platforms (Saleor, Medusa, Shopware) and flat-file or Git-based CMSs (Statamic, Decap, Kirby, Grav). Request URLs and response headers are searched as well as the HTML. Support status comes live from api.wordpress.org, updates.drupal.org and downloads.joomla.org, cached 12 hours |
+| Bot protection / WAF blocks | Block, challenge and rate-limit pages from Imperva, Cloudflare, Akamai, AWS WAF, Sucuri, DataDome, HUMAN, F5, Azure Front Door, Barracuda, ModSecurity, Wordfence, Vercel and generic 403/429 pages. The scanner's request and the browser are checked separately. If only the scanner was blocked, page analysis uses the rendered page; if both were blocked, a warning is shown and no score is given |
+| Off-domain resources | Every request the rendered page makes to other domains, grouped by domain with category, request types, transfer size and IPs. Off-domain scripts are listed with SRI status and library versions read from the file banner. Site-owned domains are detected from the site certificate or a shared name (e.g. bbci.co.uk, githubassets.com) |
+| Affiliate activity and possible cookie stuffing | Affiliate links in the redirect chain, plus affiliate click URLs loaded in the background from hidden images, iframes, off-screen elements and prefetch hints. Covers about 20 networks, including Amazon, Awin, CJ, Impact, Rakuten, ShareASale, ClickBank and eBay |
+| Security headers, SRI, mixed content, security.txt | Response analysis |
+| Screenshot | Cloudflare Browser Rendering (`BROWSER` binding, `@cloudflare/puppeteer`) |
+
+Findings are scored from 100 down: 30 per critical, 15 per high, 7 per medium and 3 per low finding. When AI is enabled, Workers AI adds a written assessment.
+
+### Limitations
+
+- Workers sockets cannot connect to Cloudflare IP ranges, so TLS versions and certificates for Cloudflare-proxied sites are reported as unavailable.
+- Servers that only speak TLS 1.3 encrypt their certificate, so certificate details are unavailable from the probe.
+- The vulnerable-version table is intentionally small. It is a signal, not a substitute for a full software composition analysis or CVE database.
+- Screenshots need Browser Rendering on the Cloudflare account. Without the binding, the scan still runs and reports the screenshot as unavailable.
+- The scan is passive. It only requests the target page, `http://host/` and `/.well-known/security.txt`.
+
+### API
+
+```bash
+# Base64url-encode the target and call the API host (no HMAC required there)
+URL_B64=$(printf 'https://example.com/' | base64 | tr '+/' '-_' | tr -d '=')
+curl "https://albatross-api.devnomadic.com/?url=${URL_B64}&enableai=true&screenshot=true"
 ```
 
 ## Current Status

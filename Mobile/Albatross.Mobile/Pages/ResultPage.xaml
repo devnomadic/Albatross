@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:svc="clr-namespace:Albatross.Mobile.Services"
+             xmlns:conv="clr-namespace:Albatross.Mobile.Converters"
+             x:Class="Albatross.Mobile.Pages.ResultPage"
+             Title="Assessment">
+
+    <ContentPage.Resources>
+        <conv:RiskColorConverter x:Key="RiskColor" />
+    </ContentPage.Resources>
+
+    <Grid>
+        <!-- Loading -->
+        <VerticalStackLayout x:Name="LoadingView" Padding="32" Spacing="16" VerticalOptions="Center">
+            <!-- The web app's pixel-art albatross, gently gliding while the scan runs (animated in code) -->
+            <Image x:Name="LoadingBird" WidthRequest="280" HeightRequest="52" Aspect="AspectFit" HorizontalOptions="Center"
+                   Source="{AppThemeBinding Light=albatross_pixel.png, Dark=albatross_pixel_dark.png}"
+                   SemanticProperties.Description="Pixel-art albatross" />
+            <ActivityIndicator IsRunning="True" Color="{StaticResource Accent}" HeightRequest="28" />
+            <Label Text="Checking link…" Style="{StaticResource Heading}" HorizontalTextAlignment="Center" />
+            <Label x:Name="LoadingUrl" Style="{StaticResource Mono}" HorizontalTextAlignment="Center" MaxLines="3" />
+            <Label Text="Following redirects and checking the certificate, domain age, server reputation and page content. The link is fetched by Albatross's servers, not your phone. This can take up to a minute."
+                   Style="{StaticResource Muted}" HorizontalTextAlignment="Center" />
+            <Button Text="Cancel" Clicked="OnCancelClicked" Style="{StaticResource SecondaryButton}" HorizontalOptions="Center" />
+        </VerticalStackLayout>
+
+        <!-- Error -->
+        <VerticalStackLayout x:Name="ErrorView" IsVisible="False" Padding="32" Spacing="16" VerticalOptions="Center">
+            <Label Text="Couldn't check this link" Style="{StaticResource Heading}" HorizontalTextAlignment="Center" />
+            <Label x:Name="ErrorMessage" HorizontalTextAlignment="Center" />
+            <Button Text="Try again" Clicked="OnRetryClicked" />
+        </VerticalStackLayout>
+
+        <!-- Result -->
+        <ScrollView x:Name="ResultView" IsVisible="False" x:DataType="svc:ScanReport">
+            <VerticalStackLayout Padding="16" Spacing="12">
+
+                <!-- Verdict -->
+                <Border StrokeShape="RoundRectangle 14" StrokeThickness="0" Padding="18"
+                        BackgroundColor="{Binding RiskLevel, Converter={StaticResource RiskColor}}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <VerticalStackLayout VerticalOptions="Center" WidthRequest="76">
+                            <Label Text="{Binding ScoreText}" FontFamily="QuanticoBold" FontSize="40"
+                                   TextColor="White" HorizontalTextAlignment="Center" />
+                            <Label Text="/ 100" FontSize="12" TextColor="#DDFFFFFF" HorizontalTextAlignment="Center" />
+                        </VerticalStackLayout>
+                        <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                            <Label Text="{Binding RiskLabel}" FontSize="12" TextColor="#DDFFFFFF" TextTransform="Uppercase" CharacterSpacing="1" />
+                            <Label Text="{Binding Verdict}" FontFamily="QuanticoBold" FontSize="21" TextColor="White" />
+                            <Label Text="{Binding VerdictDetail}" FontSize="14" TextColor="White" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <!-- Actions -->
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                    <Button x:Name="OpenButton" Text="Open" Clicked="OnOpenClicked" />
+                    <Button Grid.Column="1" Text="Copy" Clicked="OnCopyClicked" Style="{StaticResource SecondaryButton}" />
+                    <Button Grid.Column="2" Text="Share" Clicked="OnShareClicked" Style="{StaticResource SecondaryButton}" />
+                </Grid>
+
+                <!-- Scan blocked / fetch error -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding IsScanBlocked}">
+                    <Label Text="{Binding ScanBlockedMessage}" />
+                </Border>
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasFetchError}">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Page couldn't be loaded" Style="{StaticResource SectionTitle}" />
+                        <Label Text="{Binding FetchError}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Link -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Scanned link" Style="{StaticResource SectionTitle}" />
+                        <Label Text="{Binding ScannedUrl}" Style="{StaticResource Mono}" />
+                        <VerticalStackLayout IsVisible="{Binding LandsElsewhere}" Spacing="6" Margin="0,8,0,0">
+                            <Label Text="Actually takes you to" Style="{StaticResource SectionTitle}" />
+                            <Label Text="{Binding FinalUrl}" Style="{StaticResource Mono}" />
+                        </VerticalStackLayout>
+                        <Label Text="{Binding RedirectText}" Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                        <Label Text="{Binding PageTitle, StringFormat='Page title: {0}'}" Style="{StaticResource Muted}"
+                               IsVisible="{Binding PageTitle, Converter={x:Static conv:ValueConverters.NotNull}}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- AI assessment -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasAi}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="AI assessment" Style="{StaticResource SectionTitle}" />
+                        <Label Text="{Binding AiSummary}" />
+                        <Label IsVisible="{Binding HasAiPhishing}" FontAttributes="Bold"
+                               Text="{Binding AiPhishingLikelihood, StringFormat='Phishing likelihood: {0}'}" />
+                        <VerticalStackLayout IsVisible="{Binding HasAiKeyRisks}" Spacing="4">
+                            <Label Text="Key risks" FontAttributes="Bold" Margin="0,6,0,0" />
+                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding AiKeyRisks}" Spacing="4">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Label Text="{Binding StringFormat='•  {0}'}" />
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                        <VerticalStackLayout IsVisible="{Binding HasAiRecommendations}" Spacing="4">
+                            <Label Text="Recommendations" FontAttributes="Bold" Margin="0,6,0,0" />
+                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding AiRecommendations}" Spacing="4">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Label Text="{Binding StringFormat='•  {0}'}" />
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                        <Label Text="{Binding AiModel, StringFormat='Generated by {0}. AI can be wrong; weigh it alongside the findings below.'}"
+                               Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Findings -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Findings" Style="{StaticResource SectionTitle}" />
+                        <Label Text="{Binding FindingCountsText}" Style="{StaticResource Muted}" IsVisible="{Binding HasFindings}" />
+                        <Label Text="No security findings." Style="{StaticResource Muted}"
+                               IsVisible="{Binding HasFindings, Converter={x:Static conv:ValueConverters.Not}}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Findings}" Spacing="12">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="svc:FindingRow">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                        <Border StrokeThickness="0" StrokeShape="RoundRectangle 6" Padding="6,2" VerticalOptions="Start"
+                                                WidthRequest="72" BackgroundColor="{Binding Severity, Converter={StaticResource RiskColor}}">
+                                            <Label Text="{Binding SeverityLabel}" FontSize="10" FontAttributes="Bold"
+                                                   TextColor="White" HorizontalTextAlignment="Center" />
+                                        </Border>
+                                        <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                            <Label Text="{Binding Title}" FontAttributes="Bold" />
+                                            <Label Text="{Binding Detail}" Style="{StaticResource Muted}" IsVisible="{Binding HasDetail}" />
+                                        </VerticalStackLayout>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Facts -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="About this site" Style="{StaticResource SectionTitle}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Facts}" Spacing="10">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="svc:FactRow">
+                                    <Grid ColumnDefinitions="0.4*,0.6*" ColumnSpacing="10">
+                                        <Label Text="{Binding Label}" Style="{StaticResource Muted}" />
+                                        <Label Grid.Column="1" Text="{Binding Value}"
+                                               FontAttributes="{Binding Warning, Converter={x:Static conv:ValueConverters.BoldIfTrue}}"
+                                               TextColor="{Binding Warning, Converter={x:Static conv:ValueConverters.WarningColor}}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Screenshot -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasScreenshot}" Padding="0">
+                    <VerticalStackLayout>
+                        <Label Text="Screenshot" Style="{StaticResource SectionTitle}" Margin="16,16,16,8" />
+                        <Image x:Name="Screenshot" Aspect="AspectFit" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label x:Name="Footer" Style="{StaticResource Muted}" HorizontalTextAlignment="Center" Margin="8,4,8,24" />
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

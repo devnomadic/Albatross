@@ -1,4 +1,5 @@
-body {
+/* Loaded globally from index.html: every rule is scoped to .api-page so it only affects that page. */
+body:has(.api-page) {
     margin: 0;
     padding: 0;
     background: linear-gradient(135deg, #1e1e1e 0%, #2d2d30 100%);
@@ -7,7 +8,7 @@ body {
     min-height: 100vh;
 }
 
-.api-header {
+.api-page .api-header {
     background: 
         url('/icon-192.png') no-repeat calc(100% - 50px) center,
         radial-gradient(ellipse at right bottom, #e91e63 0%, #9c27b0 40%, #2196f3 100%);
@@ -20,12 +21,12 @@ body {
 
 /* Hide icon on mobile/tablet screens */
 @media (max-width: 991px) {
-    .api-header {
+    .api-page .api-header {
         background: radial-gradient(ellipse at right bottom, #e91e63 0%, #9c27b0 40%, #2196f3 100%);
     }
 }
 
-.api-title {
+.api-page .api-title {
     font-size: 2.5rem;
     font-weight: 700;
     color: white;
@@ -33,19 +34,19 @@ body {
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
 }
 
-.api-description {
+.api-page .api-description {
     font-size: 1.1rem;
     color: rgba(255, 255, 255, 0.9);
     margin-top: 0.5rem;
 }
 
-.api-container {
+.api-page .api-container {
     max-width: 1200px;
     margin: 0 auto;
     padding: 0 1rem 2rem;
 }
 
-.endpoint-section {
+.api-page .endpoint-section {
     background-color: #252526;
     border-radius: 8px;
     margin-bottom: 2rem;
@@ -53,13 +54,13 @@ body {
     overflow: hidden;
 }
 
-.endpoint-header {
+.api-page .endpoint-header {
     background-color: #2d2d30;
     padding: 1rem 1.5rem;
     border-bottom: 2px solid #667eea;
 }
 
-.endpoint-method {
+.api-page .endpoint-method {
     display: inline-block;
     background-color: #61affe;
     color: white;
@@ -70,17 +71,17 @@ body {
     margin-right: 1rem;
 }
 
-.endpoint-path {
+.api-page .endpoint-path {
     font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
     font-size: 1.25rem;
     color: #d4d4d4;
 }
 
-.endpoint-body {
+.api-page .endpoint-body {
     padding: 1.5rem;
 }
 
-.section-title {
+.api-page .section-title {
     font-size: 1.25rem;
     font-weight: 600;
     color: #667eea;
@@ -89,7 +90,7 @@ body {
     padding-bottom: 0.5rem;
 }
 
-.parameter-group {
+.api-page .parameter-group {
     background-color: #1e1e1e;
     border: 1px solid #3e3e42;
     border-radius: 6px;
@@ -97,20 +98,20 @@ body {
     margin-bottom: 1rem;
 }
 
-.parameter-header {
+.api-page .parameter-header {
     display: flex;
     align-items: center;
     margin-bottom: 0.5rem;
 }
 
-.parameter-name {
+.api-page .parameter-name {
     font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
     font-weight: 600;
     color: #9cdcfe;
     margin-right: 0.5rem;
 }
 
-.parameter-required {
+.api-page .parameter-required {
     background-color: #f48771;
     color: white;
     padding: 0.125rem 0.5rem;
@@ -119,7 +120,7 @@ body {
     font-weight: 600;
 }
 
-.parameter-optional {
+.api-page .parameter-optional {
     background-color: #4ec9b0;
     color: white;
     padding: 0.125rem 0.5rem;
@@ -128,31 +129,31 @@ body {
     font-weight: 600;
 }
 
-.parameter-description {
+.api-page .parameter-description {
     color: #a0a0a0;
     font-size: 0.9rem;
     margin-bottom: 0.75rem;
 }
 
-.form-control, .form-select {
+.api-page .form-control, .api-page .form-select {
     background-color: #2d2d30;
     border: 1px solid #3e3e42;
     color: #d4d4d4;
     font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
 }
 
-.form-control:focus, .form-select:focus {
+.api-page .form-control:focus, .api-page .form-select:focus {
     background-color: #2d2d30;
     border-color: #667eea;
     color: #d4d4d4;
     box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
 }
 
-.form-control::placeholder {
+.api-page .form-control::placeholder {
     color: #6a6a6a;
 }
 
-.try-button {
+.api-page .try-button {
     background: linear-gradient(135deg, #e91e63 0%, #9c27b0 50%, #2196f3 100%);
     color: white;
     border: none;
@@ -165,28 +166,28 @@ body {
     box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
 }
 
-.try-button:hover:not(:disabled) {
+.api-page .try-button:hover:not(:disabled) {
     transform: translateY(-2px);
     box-shadow: 0 6px 12px rgba(102, 126, 234, 0.4);
 }
 
-.try-button:disabled {
+.api-page .try-button:disabled {
     opacity: 0.6;
     cursor: not-allowed;
 }
 
-.spinner-border-custom {
+.api-page .spinner-border-custom {
     width: 1rem;
     height: 1rem;
     border-width: 0.15rem;
     margin-right: 0.5rem;
 }
 
-.response-section {
+.api-page .response-section {
     margin-top: 2rem;
 }
 
-.response-header {
+.api-page .response-header {
     background-color: #2d2d30;
     padding: 0.75rem 1rem;
     border-radius: 6px 6px 0 0;
@@ -197,22 +198,22 @@ body {
     border-bottom: none;
 }
 
-.status-success {
+.api-page .status-success {
     color: #4ec9b0;
 }
 
-.status-error {
+.api-page .status-error {
     color: #f48771;
 }
 
-.response-body {
+.api-page .response-body {
     background-color: #1e1e1e;
     border: 1px solid #3e3e42;
     border-radius: 0 0 6px 6px;
     overflow: hidden;
 }
 
-.response-code {
+.api-page .response-code {
     margin: 0;
     padding: 1.5rem;
     overflow-x: auto;
@@ -221,24 +222,24 @@ body {
     line-height: 1.5;
 }
 
-.hljs {
+.api-page .hljs {
     background: #1e1e1e;
     color: #dcdcdc;
 }
-.hljs-attr {
+.api-page .hljs-attr {
     color: #9cdcfe;
 }
-.hljs-string {
+.api-page .hljs-string {
     color: #ce9178;
 }
-.hljs-number {
+.api-page .hljs-number {
     color: #b5cea8;
 }
-.hljs-literal {
+.api-page .hljs-literal {
     color: #569cd6;
 }
 
-.info-box {
+.api-page .info-box {
     background-color: #264f78;
     border-left: 4px solid #61affe;
     padding: 1rem;
@@ -246,13 +247,13 @@ body {
     margin-bottom: 1.5rem;
 }
 
-.info-box-title {
+.api-page .info-box-title {
     font-weight: 600;
     color: #61affe;
     margin-bottom: 0.5rem;
 }
 
-.example-box {
+.api-page .example-box {
     background-color: #2d2d30;
     border: 1px solid #3e3e42;
     border-radius: 4px;
@@ -264,7 +265,7 @@ body {
 }
 
 @media (max-width: 768px) {
-    .api-title {
+    .api-page .api-title {
         font-size: 1.75rem;
     }
 }

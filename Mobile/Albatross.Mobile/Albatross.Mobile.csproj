@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-android</TargetFrameworks>
+    <!-- iOS needs full Xcode (and the maui-ios workload); skip it otherwise so the project still loads -->
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx')) And Exists('/Applications/Xcode.app')">$(TargetFrameworks);net10.0-ios</TargetFrameworks>
+
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Albatross.Mobile</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- App identity -->
+    <ApplicationTitle>Albatross</ApplicationTitle>
+    <ApplicationId>com.devnomadic.albatross</ApplicationId>
+    <!-- CI overrides both: display version from the mobile-v* tag, version code from the run number -->
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <!-- Use Homebrew's JDK 21 when present and nothing else was configured (JAVA_HOME / IDE setting win) -->
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' And '$(JAVA_HOME)' == '' And Exists('/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home')">/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home</JavaSdkDirectory>
+
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <!--
+    Play upload-key signing for Release builds. Enabled only when ANDROID_KEYSTORE_PATH is set
+    (environment variable or -p:), so local Debug builds and keyless PR builds keep the debug key.
+    The password is never stored here: it's read from the ANDROID_KEYSTORE_PASSWORD environment variable.
+    Locally: Mobile/scripts/publish-android-release.sh. In CI: .github/workflows/mobile-release.yml.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' And '$(ANDROID_KEYSTORE_PATH)' != ''">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(ANDROID_KEYSTORE_PATH)</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias Condition="'$(ANDROID_KEY_ALIAS)' != ''">$(ANDROID_KEY_ALIAS)</AndroidSigningKeyAlias>
+    <AndroidSigningKeyAlias Condition="'$(ANDROID_KEY_ALIAS)' == ''">albatross-upload</AndroidSigningKeyAlias>
+    <AndroidSigningStorePass>env:ANDROID_KEYSTORE_PASSWORD</AndroidSigningStorePass>
+    <AndroidSigningKeyPass>env:ANDROID_KEYSTORE_PASSWORD</AndroidSigningKeyPass>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- App icon & splash -->
+    <!-- Scan-target brackets with the web app's albatross (wwwroot/icon-512.png) centred, on navy -->
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.png" Color="#0B1F33" />
+    <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#0B1F33" BaseSize="288,288" />
+
+    <!-- Tab bar icons (SVG, rasterised to PNG at build time) -->
+    <MauiImage Include="Resources\Images\*.svg" BaseSize="24,24" />
+    <!-- Web app artwork (icon, pixel wordmark, pixel-art albatross): shipped as-is, sized in XAML -->
+    <MauiImage Include="Resources\Images\*.png" Resize="false" />
+
+    <!-- Reuse the web app's Quantico brand font -->
+    <MauiFont Include="..\..\wwwroot\fonts\quantico-regular.ttf" Link="Resources\Fonts\quantico-regular.ttf" />
+    <MauiFont Include="..\..\wwwroot\fonts\quantico-bold.ttf" Link="Resources\Fonts\quantico-bold.ttf" />
+  </ItemGroup>
+
+  <!-- Shared with the Blazor web app: response models and URL validation/encoding (no Blazor dependencies) -->
+  <ItemGroup>
+    <Compile Include="..\..\Services\UrlScanModels.cs" Link="Shared\UrlScanModels.cs" />
+    <Compile Include="..\..\Services\UrlScanInput.cs" Link="Shared\UrlScanInput.cs" />
+    <Compile Include="..\..\Services\WorkerInfo.cs" Link="Shared\WorkerInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <PackageReference Include="BarcodeScanning.Native.Maui" Version="3.1.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,56 @@
+# Submits the resolved NuGet dependency tree (direct + transitive) to the GitHub dependency graph.
+#
+# Replaces GitHub's "Automatic Dependency Submission (NuGet)", which can't restore the MAUI mobile app
+# because it doesn't install the maui-android workload. Turn that off once this workflow is in place:
+# Settings > Advanced Security > Dependency graph > Automatic dependency submission > Disabled.
+#
+# npm dependencies don't need this: the dependency graph reads package-lock.json directly.
+name: Dependency Submission
+
+on:
+  push:
+    branches: [ main, develop, 'feature/**', 'bugfix/**' ]
+    paths:
+      - '**/*.csproj'
+      - '**/*.sln'
+      - '**/Directory.*.props'
+      - '**/Directory.*.targets'
+      - 'global.json'
+      - 'nuget.config'
+      - '.github/workflows/dependency-submission.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: dependency-submission-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write   # required by the dependency submission API
+
+jobs:
+  submit-nuget:
+    name: Submit NuGet dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+
+    # Web app, tests and mobile app all target .NET 10
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Install MAUI Android workload
+      run: dotnet workload install maui-android
+
+    # Restore writes obj/project.assets.json, which holds the full resolved graph that gets submitted
+    - name: Restore web app and tests
+      run: dotnet restore Albatross.sln
+
+    - name: Restore mobile app
+      run: dotnet restore Mobile/Albatross.Mobile/Albatross.Mobile.csproj
+
+    - name: Submit dependency snapshot
+      uses: advanced-security/component-detection-dependency-submission-action@v0.1.1
+      with:
+        detectorsCategories: NuGet

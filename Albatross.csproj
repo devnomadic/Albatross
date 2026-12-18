@@ -1,13 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <!-- Exclude Generated folder and Tests folder from automatic compilation -->
+  <!-- Exclude Generated, Tests and Mobile (separate MAUI app) folders from automatic compilation -->
   <ItemGroup>
     <Compile Remove="Generated/**/*.cs" />
     <Compile Remove="Tests/**/*.cs" />
+    <Compile Remove="Mobile/**" />
+    <Content Remove="Mobile/**" />
+    <None Remove="Mobile/**" />
+    <EmbeddedResource Remove="Mobile/**" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -70,9 +74,9 @@
   </Target>
   
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="8.0.13" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="8.0.13" PrivateAssets="all" />
-    <PackageReference Include="BlazorWasmPreRendering.Build" Version="6.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
+    <PackageReference Include="BlazorWasmPreRendering.Build" Version="10.0.2" />
   </ItemGroup>
 
 </Project>

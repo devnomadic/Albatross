@@ -3,7 +3,7 @@
   "info": {
     "title": "Albatross IP Analysis API",
     "version": "1.0.0",
-    "description": "Comprehensive IP address analysis including cloud provider detection, abuse reputation checking via AbuseIPDB, ASN information from Cloudflare Radar, and AI-powered risk assessment.",
+    "description": "Comprehensive IP address analysis including cloud provider detection, abuse reputation checking via AbuseIPDB, ASN information from Cloudflare Radar, and AI-powered risk assessment. Also supports passive URL security scanning (pass a base64url-encoded URL in the 'url' parameter).",
     "contact": {
       "name": "Albatross API Support",
       "url": "https://albatross.devnomadic.com"
@@ -22,15 +22,57 @@
   "paths": {
     "/api": {
       "get": {
-        "summary": "Analyze IP Address",
-        "description": "Returns comprehensive analysis of an IP address including cloud provider detection, abuse reputation, ASN information, and AI-powered risk assessment.",
+        "summary": "Analyze IP Address or Scan URL",
+        "description": "Returns comprehensive analysis of an IP address including cloud provider detection, abuse reputation, ASN information, and AI-powered risk assessment. When a URL target is supplied (via 'url', 'scanurl', 'target', or an encoded URL in 'ipaddress') the endpoint instead runs a passive security scan and returns a UrlScanResponse. Only 'enableai', 'aimodel' and 'screenshot' apply to URL scans.",
         "operationId": "analyzeIP",
         "parameters": [
           {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "description": "Target URL for a passive security scan. Accepts base64url (preferred), base64, hex, percent-encoded or plain http(s) URLs (a plain URL containing '&' must be encoded). When present, the response is a URL scan report instead of IP analysis. Private, loopback and internal targets, URLs with credentials, and ports other than 80, 443, 8080 and 8443 are rejected. Maximum decoded length: 2048 characters.",
+            "schema": {
+              "type": "string",
+              "example": "aHR0cHM6Ly9leGFtcGxlLmNvbS8"
+            }
+          },
+          {
+            "name": "scanurl",
+            "in": "query",
+            "required": false,
+            "description": "Alias for 'url'.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "description": "Alias for 'url'.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "screenshot",
+            "in": "query",
+            "required": false,
+            "description": "URL scans only: set to 'false' to skip the Browser Rendering screenshot.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "true"
+            }
+          },
+          {
             "name": "ipaddress",
             "in": "query",
-            "required": true,
-            "description": "The IPv4 or IPv6 address to analyze. Must be a valid public routable IP address.",
+            "required": false,
+            "description": "The IPv4 or IPv6 address to analyze. Must be a valid public routable IP address. Required unless 'url' is supplied. An encoded http(s) URL supplied here is auto-detected and scanned as a URL.",
             "schema": {
               "type": "string",
               "example": "8.8.8.8"
@@ -43,7 +85,13 @@
             "description": "Filter cloud provider matches. Options: all, azure, aws, gcp, oracle. Omit this parameter to disable cloud provider manifest search.",
             "schema": {
               "type": "string",
-              "enum": ["all", "azure", "aws", "gcp", "oracle"]
+              "enum": [
+                "all",
+                "azure",
+                "aws",
+                "gcp",
+                "oracle"
+              ]
             }
           },
           {
@@ -72,7 +120,7 @@
             "name": "enableai",
             "in": "query",
             "required": false,
-            "description": "Enable AI-powered risk analysis using Cloudflare Workers AI.",
+            "description": "Enable AI-powered risk analysis using Cloudflare Workers AI. Applies to IP analysis and URL scans. On the API hostnames (which call the worker directly) AI only runs when this is explicitly 'true'.",
             "schema": {
               "type": "boolean",
               "default": true
@@ -82,7 +130,7 @@
             "name": "aimodel",
             "in": "query",
             "required": false,
-            "description": "Override the Cloudflare Workers AI model used for risk analysis.",
+            "description": "Override the Cloudflare Workers AI model used for risk analysis (IP analysis and URL scans).",
             "schema": {
               "type": "string",
               "default": "@cf/openai/gpt-oss-120b",
@@ -103,7 +151,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UrlScanResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -189,19 +244,32 @@
                 "properties": {
                   "cloudSearch": {
                     "type": "string",
-                    "enum": ["success", "not-requested"]
+                    "enum": [
+                      "success",
+                      "not-requested"
+                    ]
                   },
                   "abuseipdb": {
                     "type": "string",
-                    "enum": ["success", "error"]
+                    "enum": [
+                      "success",
+                      "error"
+                    ]
                   },
                   "radar": {
                     "type": "string",
-                    "enum": ["success", "error"]
+                    "enum": [
+                      "success",
+                      "error"
+                    ]
                   },
                   "ai": {
                     "type": "string",
-                    "enum": ["success", "error", "disabled"]
+                    "enum": [
+                      "success",
+                      "error",
+                      "disabled"
+                    ]
                   }
                 }
               },
@@ -249,6 +317,180 @@
                 "example": 25
               }
             }
+          }
+        }
+      },
+      "UrlScanResponse": {
+        "type": "object",
+        "description": "URL scan report (returned when the 'url' parameter is supplied).",
+        "properties": {
+          "scanType": {
+            "type": "string",
+            "example": "url"
+          },
+          "input": {
+            "type": "object",
+            "description": "Raw value, detected encoding and decoded URL"
+          },
+          "target": {
+            "type": "object"
+          },
+          "summary": {
+            "type": "object",
+            "description": "finalUrl, statusCode, title, contentType, securityScore (0-100, null when the scan was fully blocked), riskLevel ('unknown' when fully blocked), scoreNote, scanBlocked, findingCounts, durationMs"
+          },
+          "scanBlocked": {
+            "type": "object",
+            "description": "Bot protection / WAF detection. When the scanner or browser was blocked, challenged or rate-limited, includes provider, kind (block, challenge, rate-limit), scope (scanner-request, browser, both), fetchBlocked, browserBlocked, statusCode, evidence and message.",
+            "properties": {
+              "blocked": {
+                "type": "boolean"
+              },
+              "provider": {
+                "type": "string",
+                "example": "Cloudflare"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "challenge",
+                  "rate-limit"
+                ]
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "scanner-request",
+                  "browser",
+                  "both"
+                ]
+              },
+              "fetchBlocked": {
+                "type": "boolean"
+              },
+              "browserBlocked": {
+                "type": "boolean",
+                "nullable": true
+              },
+              "statusCode": {
+                "type": "integer",
+                "nullable": true
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "redirects": {
+            "type": "object",
+            "description": "Hop-by-hop redirect chain with downgrade and cross-domain flags"
+          },
+          "http": {
+            "type": "object",
+            "description": "HTTP/1.1, h2 and h3 support with evidence, HTTPS enforcement, selected headers, security header analysis"
+          },
+          "cookies": {
+            "type": "object",
+            "description": "Cookie inventory: total, firstParty, thirdParty, session, persistent, tracking, withIssues, byCategory, thirdPartyDomains, browserInspected, truncated and per-cookie items with flags and issues"
+          },
+          "offDomain": {
+            "type": "object",
+            "description": "Off-domain resources loaded by the page: request and domain counts, related domains, third-party scripts, scripts without SRI, insecure and failed requests, per-domain categories"
+          },
+          "cms": {
+            "type": "object",
+            "description": "CMS / platform detection",
+            "properties": {
+              "detected": {
+                "type": "boolean"
+              },
+              "primary": {
+                "type": "string",
+                "nullable": true,
+                "example": "WordPress"
+              },
+              "platforms": {
+                "type": "array",
+                "description": "Detected platforms with name, version (when identifiable), evidence and support status (e.g. supported, end-of-life)",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "affiliate": {
+            "type": "object",
+            "description": "Affiliate link / cookie-stuffing analysis: verdict (none, affiliate-tracking, affiliate-link, suspected-stuffing), suspectedStuffing, confidence, networks, navigation, background, impressions, affiliateCookies, browserInspected, note"
+          },
+          "tls": {
+            "type": "object",
+            "description": "TLS 1.0-1.3 support, ciphers, ALPN and parsed leaf certificate"
+          },
+          "domain": {
+            "type": "object",
+            "description": "RDAP registration (created, expires, ageDays, registrar) and DNS (A, AAAA, CNAME, NS, MX, CAA, SPF, DMARC, DNSSEC)"
+          },
+          "network": {
+            "type": "object",
+            "description": "Resolved IPs with ASN and abuse score, CDN providers with evidence"
+          },
+          "technologies": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Fingerprinted frameworks and libraries with versions and known vulnerabilities"
+          },
+          "content": {
+            "type": "object",
+            "description": "Title, scripts without SRI, mixed content, insecure forms, third-party hosts"
+          },
+          "securityTxt": {
+            "type": "object"
+          },
+          "screenshot": {
+            "type": "object",
+            "description": "success, image (data:image/jpeg;base64 URL), width, height"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "info"
+                  ]
+                },
+                "category": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "aiAssessment": {
+            "type": "object"
+          },
+          "workerInfo": {
+            "type": "object"
           }
         }
       }
