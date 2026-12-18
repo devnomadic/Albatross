@@ -139,7 +139,7 @@ After deployment, monitor your services:
    - Ensure wrangler.toml is valid
 
 2. **SPA deployment fails:**
-   - Check .NET 8.0 compatibility
+   - Check .NET 10.0 compatibility
    - Verify build output path
    - Check GitHub Pages settings
 

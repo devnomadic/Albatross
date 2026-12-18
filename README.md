@@ -94,7 +94,7 @@ If prerendering is working, you'll see the full app structure in the HTML source
 ## Setup and Development
 
 ### Prerequisites
-- .NET 8.0 SDK
+- .NET 10.0 SDK
 - Node.js 22.0.0 or higher (required for current Cloudflare Wrangler releases)
 - PowerShell (cross-platform)
 - AbuseIPDB API key
@@ -113,7 +113,7 @@ The project includes a comprehensive unit test suite to ensure IP range matching
 ### Test Coverage
 - **Total Tests**: 41 unit tests
 - **Test Framework**: xUnit 2.4.2
-- **Target Framework**: .NET 8.0
+- **Target Framework**: .NET 10.0
 - **Test Categories**:
   - IPv4 basic matching and validation
   - IPv6 basic matching and validation

@@ -35,12 +35,10 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    # Web app and tests target net8.0; the mobile app targets net10.0-android
+    # Web app, tests and mobile app all target .NET 10
     - uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: |
-          8.0.x
-          10.0.x
+        dotnet-version: 10.0.x
 
     - name: Install MAUI Android workload
       run: dotnet workload install maui-android

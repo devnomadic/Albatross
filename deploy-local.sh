@@ -13,7 +13,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Configuration
-DOTNET_VERSION="8.0"
+DOTNET_VERSION="10.0"
 NODE_VERSION="22"
 
 echo -e "${BLUE}🚀 Albatross Local Deployment Helper${NC}"
@@ -42,13 +42,13 @@ echo -e "${BLUE}📋 Checking prerequisites...${NC}"
 
 if command_exists dotnet; then
     DOTNET_VER=$(dotnet --version | cut -d. -f1,2)
-    if [[ "$DOTNET_VER" == "8.0" ]]; then
+    if [[ "$DOTNET_VER" == "$DOTNET_VERSION" ]]; then
         print_status ".NET $DOTNET_VER is installed"
     else
-        print_warning ".NET version is $DOTNET_VER, but 8.0 is recommended"
+        print_warning ".NET version is $DOTNET_VER, but $DOTNET_VERSION is recommended"
     fi
 else
-    print_error ".NET is not installed. Please install .NET 8.0 SDK"
+    print_error ".NET is not installed. Please install .NET 10.0 SDK"
     exit 1
 fi
 
