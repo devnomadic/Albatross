@@ -1,0 +1,117 @@
+# SonarQube Cloud (free plan) code quality analysis
+#
+# One-time setup:
+#   1. Sign in at https://sonarcloud.io with GitHub and import devnomadic/Albatross.
+#   2. In the SonarQube Cloud project: Administration > Analysis Method >
+#      turn OFF "Automatic Analysis" (it conflicts with CI-based analysis).
+#   3. Create a token (My Account > Security) and add it as the repo secret SONAR_TOKEN.
+# Optional repository variables (defaults match SonarQube Cloud's import naming):
+#   SONAR_ORGANIZATION - defaults to "devnomadic"
+#   SONAR_PROJECT_KEY  - defaults to "devnomadic_Albatross"
+name: SonarQube
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: sonarqube-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION || 'devnomadic' }}
+  SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || 'devnomadic_Albatross' }}
+
+jobs:
+  sonarqube:
+    name: SonarQube Cloud Analysis
+    runs-on: ubuntu-latest
+    # Secrets are not available to PRs from forks, so skip those
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0   # full history for accurate blame / new-code detection
+
+    - name: Setup Java (required by the scanner)
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Cache SonarQube packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.sonar/cache
+        key: ${{ runner.os }}-sonar
+        restore-keys: ${{ runner.os }}-sonar
+
+    - name: Install SonarScanner for .NET
+      run: dotnet tool install --global dotnet-sonarscanner
+
+    - name: Begin SonarQube analysis
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      run: |
+        dotnet sonarscanner begin \
+          /k:"${SONAR_PROJECT_KEY}" \
+          /o:"${SONAR_ORGANIZATION}" \
+          /d:sonar.host.url="https://sonarcloud.io" \
+          /d:sonar.token="${SONAR_TOKEN}" \
+          /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml" \
+          /d:sonar.cs.vstest.reportsPaths="**/TestResults/*.trx" \
+          /d:sonar.exclusions="**/bin/**,**/obj/**,Generated/**,cloudflare-worker.js,node_modules/**,output/**,manifest-backup/**,dotnet/**,.wrangler/**,wwwroot/lib/**,**/*.min.js,Mobile/**" \
+          /d:sonar.coverage.exclusions="Tests/**,**/*.razor,wwwroot/**,worker/**,cloudflare-worker.template.js" \
+          /d:sonar.qualitygate.wait=true \
+          /d:sonar.qualitygate.timeout=300
+
+    - name: Restore dependencies
+      run: |
+        dotnet restore Albatross.sln
+        dotnet restore Tests/Albatross.Tests.csproj
+
+    - name: Build
+      env:
+        ALBATROSS_ENVIRONMENT: preview
+      run: |
+        dotnet build Albatross.sln --configuration Release --no-restore
+        dotnet build Tests/Albatross.Tests.csproj --configuration Release --no-restore
+
+    - name: Test with coverage
+      run: |
+        dotnet test Tests/Albatross.Tests.csproj \
+          --configuration Release \
+          --no-build \
+          --results-directory TestResults \
+          --logger trx \
+          --collect:"XPlat Code Coverage" \
+          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+    - name: End SonarQube analysis
+      if: always()
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      run: dotnet sonarscanner end /d:sonar.token="${SONAR_TOKEN}"

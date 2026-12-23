@@ -1,5 +1,4 @@
 ﻿@inherits LayoutComponentBase
-@using System.Reflection
 @using Generated
 @inject IJSRuntime JSRuntime
 
@@ -32,7 +31,7 @@
         </article>        <div class="footer">
             <div class="build-number">
                 <span class="build-label">Build:</span>
-                <a href="https://github.com/devnomadic/Albatross" alt="Albatross"><span class="build-value">@BuildInfo</span></a>
+                <a href="@BuildLink" target="_blank" rel="noopener noreferrer" title="Build @BuildInfo (@BuildConstants.Environment)"><span class="build-value">@BuildInfo</span></a>
             </div><div class="cloud-logos">
                 <a href="/ip-manifests/azure.json" target="_blank">
                     <img src="/images/Azure.png" alt="Azure" width="3%" border="0" />
@@ -58,23 +57,22 @@
 </div>
 
 @code {
+    const string RepoUrl = "https://github.com/devnomadic/Albatross";
     string BuildInfo = string.Empty;
+    string BuildLink = RepoUrl;
     bool isDarkTheme;
 
     protected override void OnInitialized()
     {
-        Assembly assembly = typeof(Program).Assembly;
-        var title = assembly.GetCustomAttribute<AssemblyTitleAttribute>()?.Title ?? "Albatross";
-        
-        // Extract date (YYYYMMDD) from timestamp (YYYYMMDD-HHMM) and use short build ID
-        var buildDate = BuildConstants.BuildTimestamp.Length >= 8 
-            ? BuildConstants.BuildTimestamp.Substring(0, 8) 
-            : BuildConstants.BuildTimestamp;
-        var shortId = BuildConstants.BuildId.Length >= 8 
-            ? BuildConstants.BuildId.Substring(0, 8) 
+        // Same format as the production release tag (v{yyyyMMdd-HHmm}-{commit}); the deploy workflows pass
+        // the timestamp and short commit SHA through BUILD_TIMESTAMP / BUILD_ID into Generated/BuildConstants.cs
+        var shortId = BuildConstants.BuildId.Length >= 8
+            ? BuildConstants.BuildId.Substring(0, 8)
             : BuildConstants.BuildId;
-        
-        BuildInfo = $"{title}";
+        BuildInfo = $"{BuildConstants.BuildTimestamp}-{shortId}";
+        BuildLink = BuildConstants.Environment == "production"
+            ? $"{RepoUrl}/releases/tag/v{BuildInfo}"
+            : RepoUrl;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
