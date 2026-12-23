@@ -21,6 +21,7 @@ TOKEN = os.environ['SONAR_TOKEN']
 KEY = os.environ['SONAR_PROJECT_KEY']
 ENFORCE = os.environ.get('SONAR_ENFORCE_GATE', 'true').lower() != 'false'
 TASK_FILE = Path('.sonarqube/out/.sonar/report-task.txt')  # where the SonarScanner for .NET leaves the task id
+EXTRA = Path('extra-checks')  # results of the tools that cover what the free edition has no rules for
 OUT = Path('sonar-report')
 METRICS = ('ncloc,bugs,vulnerabilities,code_smells,security_hotspots,coverage,tests,test_failures,test_errors,'
            'duplicated_lines_density,reliability_rating,security_rating,sqale_rating,sqale_index')
@@ -71,6 +72,35 @@ def fmt_measure(metric, value):
     return value
 
 
+def load_extra(name, parse):
+    try:
+        return parse(json.loads((EXTRA / name).read_text(encoding='utf-8')))
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as err:
+        print(f'::warning::{name} could not be read, its checks are missing from the report: {err!r}')
+        return []
+
+
+def extra_issue(kind, severity, file, line, message, rule):
+    return {'type': kind, 'severity': severity, 'component': f'{KEY}:{file.removeprefix("./")}', 'line': line,
+            'message': message, 'rule': rule}
+
+
+def zizmor_issues(data):
+    severity = {'error': 'CRITICAL', 'warning': 'MAJOR'}
+    issues = []
+    for r in data['runs'][0]['results']:
+        place = r['locations'][0]['physicalLocation']
+        issues.append(extra_issue('VULNERABILITY', severity.get(r.get('level'), 'MINOR'), place['artifactLocation']['uri'],
+                                  place['region']['startLine'], r['message']['text'], r['ruleId']))
+    return issues
+
+
+def shellcheck_issues(data):
+    severity = {'error': 'CRITICAL', 'warning': 'MAJOR', 'info': 'MINOR'}
+    return [extra_issue('BUG' if c['level'] == 'error' else 'CODE_SMELL', severity.get(c['level'], 'INFO'), c['file'],
+                        c['line'], c['message'], f'shellcheck:SC{c["code"]}') for c in data['comments']]
+
+
 def md_cell(value):
     return ' '.join(str(value).split()).replace('|', '\\|').replace('<', '&lt;')
 
@@ -117,6 +147,10 @@ def main():
     measures = {m['metric']: m.get('value') for m in
                 get('/api/measures/component', component=KEY, metricKeys=METRICS)['component']['measures']}
     issues = paged('/api/issues/search', 'issues', componentKeys=KEY, resolved='false')
+    sonar_total = len(issues)
+    workflows = load_extra('zizmor.sarif', zizmor_issues)
+    scripts = load_extra('shellcheck.json', shellcheck_issues)
+    issues += workflows + scripts
     hotspots = paged('/api/hotspots/search', 'hotspots', project=KEY)
     for name, data in (('qualitygate', gate), ('measures', measures), ('issues', issues), ('hotspots', hotspots)):
         (OUT / f'{name}.json').write_text(json.dumps(data, indent=1))
@@ -135,7 +169,9 @@ def main():
     lines += [f'| {m} | {fmt_measure(m, v)} |' for m, v in sorted(measures.items()) if v is not None] + ['']
 
     counts = collections.Counter((i.get('type'), i.get('severity')) for i in issues)
-    lines += [f'### Open issues: {len(issues)}', '', '| Severity | ' + ' | '.join(TYPES) + ' |',
+    lines += [f'### Open issues: {len(issues)}', '',
+              f'SonarQube {sonar_total}, workflows (zizmor) {len(workflows)}, shell scripts (shellcheck) {len(scripts)}. '
+              'Only the SonarQube ones count towards the quality gate.', '', '| Severity | ' + ' | '.join(TYPES) + ' |',
               '|---|' + '---|' * len(TYPES)]
     lines += [f'| {s} | ' + ' | '.join(str(counts[(t, s)]) for t in TYPES) + ' |' for s in SEVERITIES] + ['']
 

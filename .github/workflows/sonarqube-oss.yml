@@ -129,6 +129,15 @@ jobs:
       if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       run: dotnet sonarscanner end /d:sonar.token="${SONAR_TOKEN}"
 
+    # SonarQube Cloud checks these files but the free edition has no rules for them, so other tools fill in.
+    # Both exit non-zero when they find something; the report script warns if a result file is missing.
+    - name: Check workflows and shell scripts
+      if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
+      run: |
+        mkdir -p extra-checks
+        pipx run --spec zizmor==1.33.1 zizmor --offline --format sarif .github/workflows > extra-checks/zizmor.sarif || true
+        git ls-files -z '*.sh' | xargs -0 shellcheck -f json1 > extra-checks/shellcheck.json || true
+
     - name: Quality gate and report
       if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
       run: python3 .github/scripts/sonar_report.py
