@@ -2,18 +2,24 @@
 #
 # One-time setup:
 #   1. Sign in at https://sonarcloud.io with GitHub and import devnomadic/Albatross.
-#   2. In the SonarQube Cloud project: Administration > Analysis Method >
-#      turn OFF "Automatic Analysis" (it conflicts with CI-based analysis).
+#   2. Open the project (not the organization) in SonarQube Cloud, then go to
+#      Administration > Analysis Method and turn OFF "Automatic Analysis".
+#      This workflow fails while it is on. Only the organization-wide version
+#      of that setting needs the Enterprise plan.
 #   3. Create a token (My Account > Security) and add it as the repo secret SONAR_TOKEN.
 # Optional repository variables (defaults match SonarQube Cloud's import naming):
 #   SONAR_ORGANIZATION - defaults to "devnomadic"
 #   SONAR_PROJECT_KEY  - defaults to "devnomadic_Albatross"
+#
+# The Free plan only analyzes main and pull requests into main, so other branches
+# (bugfix/*, feature/*) are scanned once they have a pull request into main.
 name: SonarQube
 
 on:
   push:
-    branches: [ main, develop, bugfix/* ]
+    branches: [ main ]
   pull_request:
+    branches: [ main ]
     types: [ opened, synchronize, reopened ]
   workflow_dispatch:
 
