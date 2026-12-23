@@ -1,0 +1,129 @@
+# SonarQube Community Build (the free, open-source edition) in a throwaway container
+#
+# Starts a SonarQube server inside the job, scans the code with test coverage, applies the quality gate, and
+# keeps the results in the job summary and the "sonarqube-oss-report" artifact. The server is thrown away when
+# the job ends, so this needs no SonarQube account or secrets and can scan any branch without a pull request.
+#
+# Independent of sonarqube.yml, which sends main and pull requests to SonarQube Cloud.
+#
+# Optional repository variables (Settings > Secrets and variables > Actions > Variables):
+#   SONAR_ENFORCE_GATE    - "false" to only report, never fail the run on the quality gate (default: enforce)
+#   SONAR_GATE_CONDITIONS - space-separated metric:operator:threshold conditions on overall code
+#                           (default: "security_rating:GT:1 reliability_rating:GT:3")
+name: SonarQube OSS
+
+on:
+  push:
+    branches: [ main, develop, feature/*, bugfix/*, copilot/* ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonarqube-oss-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  SONAR_HOST_URL: http://localhost:9000
+  SONAR_PROJECT_KEY: Albatross
+  SONAR_ENFORCE_GATE: ${{ vars.SONAR_ENFORCE_GATE || 'true' }}
+  SONAR_GATE_CONDITIONS: ${{ vars.SONAR_GATE_CONDITIONS || 'security_rating:GT:1 reliability_rating:GT:3' }}
+
+jobs:
+  sonarqube-oss:
+    name: SonarQube OSS Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      sonarqube:
+        image: sonarqube:community
+        ports:
+          - 9000:9000
+        env:
+          SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: 'true'
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0   # full history for accurate blame
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Install SonarScanner for .NET
+      run: dotnet tool install --global dotnet-sonarscanner
+
+    - name: Restore dependencies
+      run: |
+        dotnet restore Albatross.sln
+        dotnet restore Tests/Albatross.Tests.csproj
+
+    # The server has to be ready before "begin", which downloads the rules from it
+    - name: Prepare SonarQube server
+      run: bash .github/scripts/sonar_setup.sh
+
+    - name: Begin SonarQube analysis
+      run: |
+        dotnet sonarscanner begin \
+          /k:"${SONAR_PROJECT_KEY}" \
+          /d:sonar.host.url="${SONAR_HOST_URL}" \
+          /d:sonar.token="${SONAR_TOKEN}" \
+          /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml" \
+          /d:sonar.cs.vstest.reportsPaths="**/TestResults/*.trx" \
+          /d:sonar.exclusions="**/bin/**,**/obj/**,Generated/**,cloudflare-worker.js,node_modules/**,output/**,manifest-backup/**,dotnet/**,.wrangler/**,wwwroot/lib/**,**/*.min.js,Mobile/**" \
+          /d:sonar.coverage.exclusions=".github/**,Tests/**,**/*.razor,wwwroot/**,worker/**,cloudflare-worker.template.js"
+
+    - name: Build
+      id: build
+      env:
+        ALBATROSS_ENVIRONMENT: preview
+      run: |
+        dotnet build Albatross.sln --configuration Release --no-restore
+        dotnet build Tests/Albatross.Tests.csproj --configuration Release --no-restore
+
+    # The tests compile the service files straight into the test assembly, so coverage has to include it
+    - name: Test with coverage
+      run: |
+        dotnet test Tests/Albatross.Tests.csproj \
+          --configuration Release \
+          --no-build \
+          --results-directory TestResults \
+          --logger trx \
+          --collect:"XPlat Code Coverage" \
+          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover \
+             DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.IncludeTestAssembly=true
+
+    # A failing test still fails the run, but only after the scan and report are done
+    - name: End SonarQube analysis
+      id: scan
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      run: dotnet sonarscanner end /d:sonar.token="${SONAR_TOKEN}"
+
+    - name: Quality gate and report
+      if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
+      run: python3 .github/scripts/sonar_report.py
+
+    - name: Upload report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: sonarqube-oss-report
+        path: |
+          sonar-report/
+          TestResults/
+        if-no-files-found: ignore
+        retention-days: 30

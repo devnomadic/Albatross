@@ -90,7 +90,7 @@ jobs:
           /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml" \
           /d:sonar.cs.vstest.reportsPaths="**/TestResults/*.trx" \
           /d:sonar.exclusions="**/bin/**,**/obj/**,Generated/**,cloudflare-worker.js,node_modules/**,output/**,manifest-backup/**,dotnet/**,.wrangler/**,wwwroot/lib/**,**/*.min.js,Mobile/**" \
-          /d:sonar.coverage.exclusions="Tests/**,**/*.razor,wwwroot/**,worker/**,cloudflare-worker.template.js" \
+          /d:sonar.coverage.exclusions=".github/**,Tests/**,**/*.razor,wwwroot/**,worker/**,cloudflare-worker.template.js" \
           /d:sonar.qualitygate.wait=true \
           /d:sonar.qualitygate.timeout=300
 
@@ -106,6 +106,7 @@ jobs:
         dotnet build Albatross.sln --configuration Release --no-restore
         dotnet build Tests/Albatross.Tests.csproj --configuration Release --no-restore
 
+    # The tests compile the service files straight into the test assembly, so coverage has to include it
     - name: Test with coverage
       run: |
         dotnet test Tests/Albatross.Tests.csproj \
@@ -114,7 +115,8 @@ jobs:
           --results-directory TestResults \
           --logger trx \
           --collect:"XPlat Code Coverage" \
-          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover \
+             DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.IncludeTestAssembly=true
 
     - name: End SonarQube analysis
       if: always()
