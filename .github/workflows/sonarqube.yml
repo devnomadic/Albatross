@@ -12,7 +12,7 @@ name: SonarQube
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main, develop, bugfix/* ]
   pull_request:
     types: [ opened, synchronize, reopened ]
   workflow_dispatch:
