@@ -1,11 +1,13 @@
 """Collect the results from the throwaway SonarQube server (sonarqube-oss.yml) before the job ends.
 
 Waits for the analysis task, saves the quality gate, measures, issues and security hotspots as JSON in
-sonar-report/, writes a Markdown summary (also appended to the GitHub job summary) and exits 1 when the
-quality gate failed and SONAR_ENFORCE_GATE is not 'false'. Standard library only.
+sonar-report/, exports every issue as issues.csv and issues.md, writes a Markdown summary (also appended to
+the GitHub job summary, together with the full issue list) and exits 1 when the quality gate failed and
+SONAR_ENFORCE_GATE is not 'false'. Standard library only.
 """
 import base64
 import collections
+import csv
 import json
 import os
 import sys
@@ -24,6 +26,8 @@ METRICS = ('ncloc,bugs,vulnerabilities,code_smells,security_hotspots,coverage,te
            'duplicated_lines_density,reliability_rating,security_rating,sqale_rating,sqale_index')
 SEVERITIES = ('BLOCKER', 'CRITICAL', 'MAJOR', 'MINOR', 'INFO')
 TYPES = ('BUG', 'VULNERABILITY', 'CODE_SMELL')
+ISSUE_FIELDS = ('severity', 'type', 'file', 'line', 'message', 'rule', 'effort')
+MAX_SUMMARY_BYTES = 1_000_000  # GitHub drops a step's whole summary when it is over 1 MiB
 RATING = {'1.0': 'A', '2.0': 'B', '3.0': 'C', '4.0': 'D', '5.0': 'E', '1': 'A', '2': 'B', '3': 'C', '4': 'D', '5': 'E'}
 
 
@@ -67,6 +71,41 @@ def fmt_measure(metric, value):
     return value
 
 
+def md_cell(value):
+    return ' '.join(str(value).split()).replace('|', '\\|').replace('<', '&lt;')
+
+
+def issue_tables(rows, heading):
+    """Markdown tables of the issues, one per file, in line order."""
+    by_file = collections.defaultdict(list)
+    for row in sorted(rows, key=lambda r: (r['file'], r['line'] or 0)):
+        by_file[row['file']].append(row)
+    columns = ('line', 'severity', 'type', 'message', 'rule', 'effort')
+    lines = []
+    for file, file_rows in by_file.items():
+        lines += [f'{heading} `{file}` ({len(file_rows)})', '', '| ' + ' | '.join(c.capitalize() for c in columns) + ' |',
+                  '|---' * len(columns) + '|']
+        lines += ['| ' + ' | '.join(md_cell(r[c]) for c in columns) + ' |' for r in file_rows] + ['']
+    return lines
+
+
+def export_issues(issues):
+    """Write every issue to issues.csv (worst first) and issues.md (grouped by file) and return the rows."""
+    rank = {s: n for n, s in enumerate(SEVERITIES)}
+    rows = [{**{f: i.get(f, '') for f in ISSUE_FIELDS}, 'file': i['component'].split(':', 1)[-1]} for i in issues]
+
+    rows.sort(key=lambda r: (rank.get(r['severity'], 9), r['file'], r['line'] or 0))
+    # utf-8-sig: without the byte order mark Excel misreads non-ASCII characters
+    with open(OUT / 'issues.csv', 'w', newline='', encoding='utf-8-sig') as fh:
+        writer = csv.DictWriter(fh, ISSUE_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    lines = [f'# SonarQube issues: {len(rows)}', '', *issue_tables(rows, '##')]
+    (OUT / 'issues.md').write_text('\n'.join(lines), encoding='utf-8')
+    return rows
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     task = wait_for_task()
@@ -81,6 +120,7 @@ def main():
     hotspots = paged('/api/hotspots/search', 'hotspots', project=KEY)
     for name, data in (('qualitygate', gate), ('measures', measures), ('issues', issues), ('hotspots', hotspots)):
         (OUT / f'{name}.json').write_text(json.dumps(data, indent=1))
+    rows = export_issues(issues)
 
     status = gate['status']
     lines = [f'## SonarQube: quality gate **{"PASSED" if status == "OK" else status}**', '']
@@ -112,14 +152,20 @@ def main():
         lines += ['### Bugs, vulnerabilities and critical smells (first 50)', '']
         lines += [f'- **{i.get("severity")}** {i.get("type")} `{i["component"].split(":", 1)[-1]}:{i.get("line", "")}` '
                   f'{i["message"]} ({i["rule"]})' for i in worst]
-    lines += ['', 'Full results: the `sonarqube-oss-report` artifact of this run.']
+    lines += ['', f'All {len(rows)} issues: `issues.csv` and `issues.md` in the `sonarqube-oss-report` artifact '
+              'of this run.']
 
     summary = '\n'.join(lines) + '\n'
-    (OUT / 'summary.md').write_text(summary)
-    if os.environ.get('GITHUB_STEP_SUMMARY'):
-        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as fh:
-            fh.write(summary)
+    (OUT / 'summary.md').write_text(summary, encoding='utf-8')
     print(summary)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        # The job summary also gets the full list, collapsed, unless that would push it over GitHub's limit
+        full_list = '\n'.join(['', '<details>', f'<summary>Show all {len(rows)} issues by file</summary>', '',
+                               *issue_tables(rows, '####'), '</details>', ''])
+        if rows and len((summary + full_list).encode()) <= MAX_SUMMARY_BYTES:
+            summary += full_list
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as fh:
+            fh.write(summary)
 
     if status != 'OK' and ENFORCE:
         print(f'::error::SonarQube quality gate {status}')

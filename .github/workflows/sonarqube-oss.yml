@@ -1,8 +1,9 @@
 # SonarQube Community Build (the free, open-source edition) in a throwaway container
 #
 # Starts a SonarQube server inside the job, scans the code with test coverage, applies the quality gate, and
-# keeps the results in the job summary and the "sonarqube-oss-report" artifact. The server is thrown away when
-# the job ends, so this needs no SonarQube account or secrets and can scan any branch without a pull request.
+# keeps the results in the job summary and the "sonarqube-oss-report" artifact, where issues.csv and issues.md
+# list every issue. The server is thrown away when the job ends, so this needs no SonarQube account or secrets
+# and can scan any branch without a pull request.
 #
 # Independent of sonarqube.yml, which sends main and pull requests to SonarQube Cloud.
 #
@@ -47,17 +48,17 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0   # full history for accurate blame
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Cache NuGet packages
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.nuget/packages
         key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
@@ -119,7 +120,7 @@ jobs:
 
     - name: Upload report
       if: ${{ !cancelled() }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: sonarqube-oss-report
         path: |
