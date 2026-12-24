@@ -48,8 +48,10 @@
     <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#0B1F33" BaseSize="288,288" />
 
     <!-- Tab bar icons (SVG, rasterised to PNG at build time) -->
-    <MauiImage Include="Resources\Images\*.svg" BaseSize="24,24" />
-    <!-- Web app artwork (icon, pixel wordmark, pixel-art albatross): shipped as-is, sized in XAML -->
+    <MauiImage Include="Resources\Images\*.svg" Exclude="Resources\Images\albatross_pixel*.svg" BaseSize="24,24" />
+    <!-- Pixel-art albatross (SVG, 240x44 squares): a whole multiple of the grid keeps the squares sharp -->
+    <MauiImage Include="Resources\Images\albatross_pixel*.svg" BaseSize="480,88" />
+    <!-- Web app artwork (icon, pixel wordmark): shipped as-is, sized in XAML -->
     <MauiImage Include="Resources\Images\*.png" Resize="false" />
 
     <!-- Reuse the web app's Quantico brand font -->
