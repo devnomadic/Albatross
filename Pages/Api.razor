@@ -146,7 +146,8 @@
                             <span class="parameter-optional">OPTIONAL</span>
                         </div>
                         <div class="parameter-description">
-                            Enable AI-powered risk analysis using Cloudflare Workers AI. Default: true. For URL scans the
+                            Enable AI-powered risk analysis using Cloudflare Workers AI. Default: true, but on the API
+                            hostnames it only runs when this is sent as <code>true</code>. For URL scans the
                             AI assessment is returned in <code>aiAssessment</code>.
                         </div>
                         <select class="form-select" @bind="enableAi">
@@ -168,8 +169,9 @@
                             <option value="@@cf/openai/gpt-oss-20b">@@cf/openai/gpt-oss-20b</option>
                             <option value="@@cf/meta/llama-3.3-70b-instruct-fp8-fast">@@cf/meta/llama-3.3-70b-instruct-fp8-fast</option>
                             <option value="@@cf/meta/llama-4-scout-17b-16e-instruct">@@cf/meta/llama-4-scout-17b-16e-instruct</option>
-                            <option value="@@cf/moonshotai/kimi-k2.6">@@cf/moonshotai/kimi-k2.6</option>
-                            <option value="@@cf/deepseek-ai/deepseek-r1-distill-qwen-32b">@@cf/deepseek-ai/deepseek-r1-distill-qwen-32b</option>
+                            <option value="@@cf/google/gemma-4-26b-a4b-it">@@cf/google/gemma-4-26b-a4b-it</option>
+                            <option value="@@cf/zai-org/glm-4.7-flash">@@cf/zai-org/glm-4.7-flash</option>
+                            <option value="@@cf/mistralai/mistral-small-3.1-24b-instruct">@@cf/mistralai/mistral-small-3.1-24b-instruct</option>
                         </select>
                     </div>
 
@@ -546,11 +548,9 @@ else
         if (maxAgeInDays != 30)
             queryParams.Add($"maxageindays={maxAgeInDays}");
         
-        if (verbose.ToLower() != "true")
-            queryParams.Add($"verbose={verbose.ToLower()}");
-        
-        if (enableAi.ToLower() != "true")
-            queryParams.Add($"enableai={enableAi.ToLower()}");
+        // Always sent explicitly: on the API hostnames the worker treats a missing value as false
+        queryParams.Add($"verbose={verbose.ToLower()}");
+        queryParams.Add($"enableai={enableAi.ToLower()}");
         
         if (!string.IsNullOrEmpty(aiModel))
             queryParams.Add($"aimodel={Uri.EscapeDataString(aiModel)}");

@@ -1,0 +1,9 @@
+# Settings for zizmor, which checks the GitHub workflows in sonarqube-oss.yml.
+# Like SonarQube Cloud, accept version tags for GitHub's own actions and ask for a commit hash for all others.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "actions/*": ref-pin
+        "github/*": ref-pin
+        "*": hash-pin

@@ -49,7 +49,7 @@
 // Raw TCP sockets (TLS version probing) and Browser Rendering (URL screenshots)
 import { connect } from 'cloudflare:sockets';
 import puppeteer from '@cloudflare/puppeteer';
-import { extractScanTarget, runUrlScan } from './worker/url-scanner.js';
+import { extractScanTarget, runUrlScan, parseAiJson, AI_MAX_TOKENS } from './worker/url-scanner.js';
 
 // Import build-time generated constants (will be injected during build)
 // __BUILD_CONSTANTS_INJECTION_POINT__
@@ -69,8 +69,9 @@ const ALLOWED_AI_MODELS = [
   "@cf/openai/gpt-oss-20b",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/meta/llama-4-scout-17b-16e-instruct",
-  "@cf/moonshotai/kimi-k2.6",
-  "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b"
+  "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/zai-org/glm-4.7-flash",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct"
 ];
 
 // Authentication key - this will be replaced with generated key during build
@@ -235,35 +236,17 @@ Focus on actionable insights based on the abuse score, report count, network inf
           content: prompt
         }
       ],
-      max_tokens: 900, // Increased to accommodate asnReputation + intelligenceGuess fields without truncating JSON
+      max_tokens: AI_MAX_TOKENS,
       temperature: 0.3, // Lower temperature for more consistent, factual responses
     });
 
     console.log('AI response received:', response);
 
-    // Parse the AI response
-    // Different model families use different response shapes:
-    // - Llama-style models return { response: "<text>" }
-    // - OpenAI-compatible models (e.g. gpt-oss-*) return { choices: [{ message: { content: "<text>" } }] }
-    const aiText = response?.response ?? response?.choices?.[0]?.message?.content ?? null;
-
     let analysis = null;
-    if (aiText) {
+    const aiOutput = response?.response ?? response?.choices?.[0]?.message?.content;
+    if (aiOutput) {
       try {
-        // The extracted text contains the AI's raw output
-        const trimmedText = aiText.trim();
-        
-        // Try to extract JSON from the response (handle cases where AI might add extra text)
-        let jsonText = trimmedText;
-        if (trimmedText.includes('{')) {
-          const startIdx = trimmedText.indexOf('{');
-          const endIdx = trimmedText.lastIndexOf('}');
-          if (startIdx >= 0 && endIdx > startIdx) {
-            jsonText = trimmedText.substring(startIdx, endIdx + 1);
-          }
-        }
-        
-        analysis = JSON.parse(jsonText);
+        analysis = parseAiJson(aiOutput);
         console.log('AI analysis parsed successfully:', analysis);
       } catch (parseError) {
         console.error('Error parsing AI response:', parseError);
@@ -564,7 +547,7 @@ async function handleCombinedRequest(request, env) {
   // Get URL parameters (use normalized lowercase URL for parsing)
   const url = new URL(isApiHostname ? request.url.toLowerCase() : normalizedUrl);
   const ipAddress = url.searchParams.get('ipaddress'); // lowercase parameter name
-  const rawMaxAgeInDays = parseInt(url.searchParams.get('maxageindays'), 10);
+  const rawMaxAgeInDays = Number.parseInt(url.searchParams.get('maxageindays'), 10);
   // Enforce AbuseIPDB's supported maxAgeInDays range of 1-365 (default 30 when missing/invalid)
   const maxAgeInDays = Number.isNaN(rawMaxAgeInDays) ? 30 : Math.min(365, Math.max(1, rawMaxAgeInDays));
   const verbose = url.searchParams.get('verbose') === 'true';
@@ -669,10 +652,7 @@ async function handleCombinedRequest(request, env) {
     const [abuseIPDBResponse, radarResponse] = await Promise.allSettled(apiCalls);
     
     // Wait for cloud manifest search if it was initiated
-    let cloudMatches = null;
-    if (cloudManifestPromise) {
-      cloudMatches = await cloudManifestPromise;
-    }
+    const cloudMatches = await cloudManifestPromise;
 
     // Process AbuseIPDB response
     let abuseIPDBData = null;
@@ -1122,9 +1102,8 @@ function searchOracleManifest(ipAddress, manifestData) {
   if (!manifestData.regions) return matches;
   
   for (const region of manifestData.regions) {
-    if (!region.cidrs) continue;
-    
-    for (const cidr of region.cidrs) {
+    // Oracle lists its IPv6 ranges separately, in the same format
+    for (const cidr of [...(region.cidrs ?? []), ...(region.ipv6_cidrs ?? [])]) {
       if (isIpInRange(ipAddress, cidr.cidr)) {
         matches.push({
           provider: 'Oracle',
@@ -1200,11 +1179,11 @@ function isTimestampValid(timestamp) {
     }
     
     // Parse the timestamp (yyyyMMddHHmm format)
-    const year = parseInt(timestamp.substring(0, 4));
-    const month = parseInt(timestamp.substring(4, 6)) - 1; // JavaScript months are 0-based
-    const day = parseInt(timestamp.substring(6, 8));
-    const hour = parseInt(timestamp.substring(8, 10));
-    const minute = parseInt(timestamp.substring(10, 12));
+    const year = Number.parseInt(timestamp.substring(0, 4));
+    const month = Number.parseInt(timestamp.substring(4, 6)) - 1; // JavaScript months are 0-based
+    const day = Number.parseInt(timestamp.substring(6, 8));
+    const hour = Number.parseInt(timestamp.substring(8, 10));
+    const minute = Number.parseInt(timestamp.substring(10, 12));
     
     // Create the timestamp date
     const timestampDate = new Date(Date.UTC(year, month, day, hour, minute));
@@ -1251,9 +1230,9 @@ function isIpInRange(ip, cidrRange) {
     }
     
     const rangeIp = parts[0];
-    const prefix = parseInt(parts[1], 10);
+    const prefix = Number.parseInt(parts[1], 10);
     
-    if (isNaN(prefix)) {
+    if (Number.isNaN(prefix)) {
       console.error('Invalid prefix length:', parts[1], 'in', cidrRange);
       return false;
     }
@@ -1396,7 +1375,7 @@ function ipv6ToBits(ip) {
   let bits = '';
   
   for (const part of parts) {
-    const num = parseInt(part, 16);
+    const num = Number.parseInt(part, 16);
     bits += num.toString(2).padStart(16, '0');
   }
   

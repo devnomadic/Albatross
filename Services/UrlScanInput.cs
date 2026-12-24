@@ -3,7 +3,6 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Albatross.Services
 {
@@ -143,6 +142,7 @@ namespace Albatross.Services
             if (value.Length == 0 || value.Length > MaxUrlLength * 2) return false;
 
             static bool IsHttpUrl(string s) => LooksLikeUrl(s) && !s.Any(char.IsWhiteSpace);
+            static bool IsBase64Char(char c) => char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '-' or '_';
 
             if (IsHttpUrl(value))
             {
@@ -169,7 +169,9 @@ namespace Albatross.Services
 
             var strictUtf8 = new UTF8Encoding(false, true);
 
-            if (Regex.IsMatch(value, "^[A-Za-z0-9+/_-]+={0,2}$"))
+            // base64 or base64url characters with at most two '=' of padding
+            var unpadded = value.TrimEnd('=');
+            if (unpadded.Length > 0 && value.Length - unpadded.Length <= 2 && unpadded.All(IsBase64Char))
             {
                 try
                 {
@@ -188,7 +190,7 @@ namespace Albatross.Services
                 catch (ArgumentException) { /* invalid UTF-8 */ }
             }
 
-            if (value.Length % 2 == 0 && Regex.IsMatch(value, "^[0-9a-fA-F]+$"))
+            if (value.Length % 2 == 0 && value.All(char.IsAsciiHexDigit))
             {
                 try
                 {

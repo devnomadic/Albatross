@@ -54,6 +54,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
 
     - uses: actions/setup-dotnet@v4
       with:
@@ -73,6 +75,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
+        persist-credentials: false
         fetch-depth: 0  # tags, for release notes since the previous mobile-v* tag
 
     - uses: actions/setup-dotnet@v4
@@ -127,11 +130,13 @@ jobs:
       env:
         ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        DISPLAY_VERSION: ${{ steps.version.outputs.display }}
+        VERSION_CODE: ${{ steps.version.outputs.code }}
       run: >
         dotnet publish ${{ env.PROJECT }} -f net10.0-android -c Release
         -p:AndroidSdkDirectory="$ANDROID_HOME"
-        -p:ApplicationDisplayVersion=${{ steps.version.outputs.display }}
-        -p:ApplicationVersion=${{ steps.version.outputs.code }}
+        -p:ApplicationDisplayVersion="$DISPLAY_VERSION"
+        -p:ApplicationVersion="$VERSION_CODE"
 
     - name: Remove keystore
       if: always() && github.event_name != 'pull_request'
@@ -184,7 +189,7 @@ jobs:
 
     - name: Upload to Google Play
       if: github.event_name != 'pull_request' && vars.PLAY_UPLOAD_ENABLED == 'true'
-      uses: r0adkll/upload-google-play@v1
+      uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
       with:
         serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         packageName: ${{ env.PACKAGE_NAME }}

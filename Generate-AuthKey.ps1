@@ -32,6 +32,9 @@ try {
     
     # Determine worker URL based on environment
     $workerUrl = switch ($Environment.ToLower()) {
+        # Local debugging: every build gets a new random key, which the deployed workers don't know,
+        # so use the preview API hostname, which doesn't check it
+        "local" { "https://albatross-apipreview.devnomadic.com/" }
         "preview" { "https://abuseipdb-preview.devnomadic.workers.dev/" }
         "development" { "https://abuseipdb-preview.devnomadic.workers.dev/" }
         "dev" { "https://abuseipdb-preview.devnomadic.workers.dev/" }
@@ -112,9 +115,9 @@ namespace Albatross.Generated
         public const string BuildId = "$buildGuid";
         
         /// <summary>
-        /// Build environment
+        /// Build environment (readonly rather than const, so comparisons with it aren't constant expressions)
         /// </summary>
-        public const string Environment = "$Environment";
+        public static readonly string Environment = "$Environment";
         
         /// <summary>
         /// Worker URL for this environment

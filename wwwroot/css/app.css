@@ -440,7 +440,7 @@ code {
 
 /* Description panel styles */
 .description-panel {
-    margin: 0 auto;
+    margin: 10px auto 0;
     max-width: 600px;
     margin-bottom: 20px;
     animation: fadeIn 0.3s;
@@ -706,6 +706,11 @@ html[data-theme="dark"] .cloud-logos .logo-aws {
     background-color: #ffffff;
     border-radius: 4px;
     padding: 2px 3px;
+}
+
+/* The GitHub mark is a single dark colour on a transparent background, so show it in white in dark mode */
+html[data-theme="dark"] .cloud-logos .logo-github {
+    filter: invert(1);
 }
 
 /* Wide screen display optimizations */
@@ -1303,6 +1308,14 @@ html body div.card div.card-header .btn {
         image-rendering: -webkit-optimize-contrast !important;
         -ms-interpolation-mode: nearest-neighbor !important;
     }
+}
+
+/* Dashed line between the status message and the results */
+.results-divider {
+    width: 90%;
+    max-width: 800px;
+    margin: 0 auto;
+    border-top: 1px dashed var(--alb-text-muted);
 }
 
 /* Search Results Container - Fixed to prevent layout shifting */

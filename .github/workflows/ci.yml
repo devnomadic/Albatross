@@ -15,10 +15,14 @@ jobs:
   lint-and-format:
     name: Lint and Format Check
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -28,27 +32,31 @@ jobs:
     - name: Check code formatting
       run: dotnet format Albatross.sln --verify-no-changes
       
-    - name: Lint JavaScript/Worker file
+    - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: ${{ env.NODE_VERSION }}
         
-    - name: Install ESLint
-      run: npm install -g eslint
-      
-    - name: Lint Cloudflare Worker
+    # Copied to .mjs so Node always parses them as modules
+    - name: Check worker syntax
       run: |
-        if [ -f "cloudflare-worker.js" ]; then
-          eslint cloudflare-worker.js --no-eslintrc --env es6,browser --parser-options '{"ecmaVersion": 2022}' || echo "ESLint issues found"
-        fi
+        for file in cloudflare-worker.template.js worker/*.js; do
+          cp "$file" "$RUNNER_TEMP/check.mjs"
+          node --check "$RUNNER_TEMP/check.mjs"
+          echo "✅ $file"
+        done
 
   build-and-test:
     name: Build and Test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -88,10 +96,14 @@ jobs:
   security-scan:
     name: Security Scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -125,10 +137,14 @@ jobs:
   worker-validation:
     name: Validate Cloudflare Worker
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -136,12 +152,12 @@ jobs:
         node-version: ${{ env.NODE_VERSION }}
         
     - name: Install Wrangler
-      run: npm install -g wrangler
+      run: npm ci --ignore-scripts
       
     - name: Validate wrangler.toml
       run: |
         if [ -f "wrangler.toml" ]; then
-          wrangler whoami || echo "Not authenticated (expected in CI)"
+          npx wrangler whoami || echo "Not authenticated (expected in CI)"
           echo "wrangler.toml validation completed"
         else
           echo "No wrangler.toml found"
@@ -159,11 +175,15 @@ jobs:
   preview-build:
     name: Preview Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
     
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4

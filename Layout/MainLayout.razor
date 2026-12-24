@@ -1,5 +1,4 @@
 ﻿@inherits LayoutComponentBase
-@using System.Reflection
 @using Generated
 @inject IJSRuntime JSRuntime
 
@@ -32,7 +31,7 @@
         </article>        <div class="footer">
             <div class="build-number">
                 <span class="build-label">Build:</span>
-                <a href="https://github.com/devnomadic/Albatross" alt="Albatross"><span class="build-value">@BuildInfo</span></a>
+                <a href="@BuildLink" target="_blank" rel="noopener noreferrer" title="Build @BuildVersion (@BuildConstants.Environment)"><span class="build-value">@BuildConstants.BuildTimestamp</span></a>
             </div><div class="cloud-logos">
                 <a href="/ip-manifests/azure.json" target="_blank">
                     <img src="/images/Azure.png" alt="Azure" width="3%" border="0" />
@@ -52,29 +51,32 @@
                 <a href="https://www.abuseipdb.com" target="_blank">
                     <img src="/images/abuseipdb.svg" alt="abuseipdb" width="2%" border="0" />
                 </a>
+                <a href="@(RepoUrl)/tree/main/wwwroot/ip-manifests" target="_blank" rel="noopener noreferrer" title="Cloud IP lists on GitHub">
+                    <img src="/images/github.svg" alt="Cloud IP lists on GitHub" class="logo-github" width="2%" border="0" />
+                </a>
             </div>
         </div>
     </main>
 </div>
 
 @code {
-    string BuildInfo = string.Empty;
+    const string RepoUrl = "https://github.com/devnomadic/Albatross";
+    string BuildVersion = string.Empty;
+    string BuildLink = RepoUrl;
     bool isDarkTheme;
 
     protected override void OnInitialized()
     {
-        Assembly assembly = typeof(Program).Assembly;
-        var title = assembly.GetCustomAttribute<AssemblyTitleAttribute>()?.Title ?? "Albatross";
-        
-        // Extract date (YYYYMMDD) from timestamp (YYYYMMDD-HHMM) and use short build ID
-        var buildDate = BuildConstants.BuildTimestamp.Length >= 8 
-            ? BuildConstants.BuildTimestamp.Substring(0, 8) 
-            : BuildConstants.BuildTimestamp;
-        var shortId = BuildConstants.BuildId.Length >= 8 
-            ? BuildConstants.BuildId.Substring(0, 8) 
+        // The footer shows only the timestamp; the full version is used for the tooltip and the release link.
+        // Same format as the production release tag (v{yyyyMMdd-HHmm}-{commit}); the deploy workflows pass
+        // the timestamp and short commit SHA through BUILD_TIMESTAMP / BUILD_ID into Generated/BuildConstants.cs
+        var shortId = BuildConstants.BuildId.Length >= 8
+            ? BuildConstants.BuildId.Substring(0, 8)
             : BuildConstants.BuildId;
-        
-        BuildInfo = $"{title}";
+        BuildVersion = $"{BuildConstants.BuildTimestamp}-{shortId}";
+        BuildLink = BuildConstants.Environment == "production"
+            ? $"{RepoUrl}/releases/tag/v{BuildVersion}"
+            : RepoUrl;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

@@ -27,9 +27,9 @@ cat > "$OUTPUT_FILE" << EOF
 EOF
 
 # Add IP manifest files
-if [ -d "wwwroot/ip-manifests" ]; then
+if [[ -d "wwwroot/ip-manifests" ]]; then
     for file in wwwroot/ip-manifests/*.json; do
-        if [ -f "$file" ]; then
+        if [[ -f "$file" ]]; then
             filename=$(basename "$file")
             cat >> "$OUTPUT_FILE" << EOF
   <url>

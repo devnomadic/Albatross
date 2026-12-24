@@ -20,7 +20,12 @@ namespace Albatross.Mobile.Services
     public static class QrPayload
     {
         // MEBKM:TITLE:Example;URL:https\://example.com;;  (NTT DoCoMo bookmark; ':' and ';' may be backslash-escaped)
-        private static readonly Regex MeBookmarkUrl = new(@"(?:^|;)URL:((?:\\.|[^;])+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // NonBacktracking: QR text is untrusted, and this keeps matching time linear without a timeout that could throw
+        private static readonly Regex MeBookmarkUrl = new(@"(?:^|;)URL:((?:\\.|[^;])+)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        private static readonly Regex EscapedCharacter = new(@"\\(.)", RegexOptions.NonBacktracking);
+        private static readonly Regex UriScheme = new(@"^[a-z][a-z0-9+.\-]*://",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
         public static QrPayloadResult Parse(string? raw)
         {
@@ -36,7 +41,7 @@ namespace Albatross.Mobile.Services
             {
                 var match = MeBookmarkUrl.Match(candidate.Substring("MEBKM:".Length));
                 if (!match.Success) return NotLink("Bookmark without a link", text);
-                candidate = Regex.Replace(match.Groups[1].Value, @"\\(.)", "$1").Trim();
+                candidate = EscapedCharacter.Replace(match.Groups[1].Value, "$1").Trim();
             }
 
             if (UrlScanInput.LooksLikeUrl(candidate))
@@ -67,7 +72,7 @@ namespace Albatross.Mobile.Services
             if (Starts(text, "geo:")) return "Location";
             if (Starts(text, "bitcoin:") || Starts(text, "ethereum:")) return "Crypto payment request";
             if (Starts(text, "otpauth:")) return "Authenticator setup code";
-            if (Regex.IsMatch(text, @"^[a-z][a-z0-9+.\-]*://", RegexOptions.IgnoreCase))
+            if (UriScheme.IsMatch(text))
                 return "App link (not a web address)";
             return "Plain text";
         }

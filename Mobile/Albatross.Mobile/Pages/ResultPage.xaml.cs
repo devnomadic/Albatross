@@ -38,13 +38,16 @@ public partial class ResultPage : ContentPage
 
     private async Task RunScanAsync()
     {
-        _cts?.Cancel();
-        _cts = new CancellationTokenSource();
-        var token = _cts.Token;
+        using var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        var previous = _cts;
+        _cts = cts;
 
-        SetState(loading: true);
         try
         {
+            if (previous is not null) await previous.CancelAsync();
+            SetState(loading: true);
+
             var result = await _api.ScanAsync(_url, token);
             if (token.IsCancellationRequested) return;
 
@@ -62,6 +65,11 @@ public partial class ResultPage : ContentPage
         catch (Exception ex)
         {
             ShowError($"Something went wrong: {ex.Message}");
+        }
+        finally
+        {
+            // Never leave a disposed source behind; a newer scan may already have replaced it
+            if (_cts == cts) _cts = null;
         }
     }
 
@@ -127,7 +135,7 @@ public partial class ResultPage : ContentPage
 
     private async void OnCancelClicked(object? sender, EventArgs e)
     {
-        _cts?.Cancel();
+        if (_cts is { } cts) await cts.CancelAsync();
         await Navigation.PopAsync();
     }
 

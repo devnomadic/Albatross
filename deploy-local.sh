@@ -84,14 +84,14 @@ while true; do
     echo "8. Setup GitHub secrets template"
     echo "9. Exit"
     echo ""
-    read -p "Enter your choice (1-9): " choice
+    read -r -p "Enter your choice (1-9): " choice
 
     case $choice in
         1)
             echo -e "${BLUE}🏗️  Building SPA locally...${NC}"
             
             # Update manifests
-            if [ -f "./update-manifests.sh" ]; then
+            if [[ -f "./update-manifests.sh" ]]; then
                 print_status "Updating IP manifests..."
                 chmod +x ./update-manifests.sh
                 ./update-manifests.sh
@@ -144,7 +144,7 @@ while true; do
             
         5)
             echo -e "${BLUE}🌐 Updating IP manifests...${NC}"
-            if [ -f "./update-manifests.sh" ]; then
+            if [[ -f "./update-manifests.sh" ]]; then
                 chmod +x ./update-manifests.sh
                 ./update-manifests.sh
                 print_status "IP manifests updated!"
@@ -165,14 +165,14 @@ while true; do
             echo -e "${BLUE}✅ Validating configurations...${NC}"
             
             # Check .NET project
-            if [ -f "Albatross.csproj" ]; then
+            if [[ -f "Albatross.csproj" ]]; then
                 print_status "Found Albatross.csproj"
             else
                 print_error "Albatross.csproj not found"
             fi
             
             # Check worker
-            if [ -f "cloudflare-worker.js" ]; then
+            if [[ -f "cloudflare-worker.js" ]]; then
                 print_status "Found cloudflare-worker.js"
                 if command_exists node; then
                     node -c cloudflare-worker.js && print_status "Worker syntax is valid"
@@ -182,22 +182,22 @@ while true; do
             fi
             
             # Check wrangler config
-            if [ -f "wrangler.toml" ]; then
+            if [[ -f "wrangler.toml" ]]; then
                 print_status "Found wrangler.toml"
             else
                 print_warning "wrangler.toml not found"
             fi
             
             # Check package.json
-            if [ -f "package.json" ]; then
+            if [[ -f "package.json" ]]; then
                 print_status "Found package.json"
             else
                 print_warning "package.json not found"
             fi
             
             # Check GitHub workflows
-            if [ -d ".github/workflows" ]; then
-                WORKFLOW_COUNT=$(ls .github/workflows/*.yml 2>/dev/null | wc -l)
+            if [[ -d ".github/workflows" ]]; then
+                WORKFLOW_COUNT=$(find .github/workflows -maxdepth 1 -name '*.yml' | wc -l)
                 print_status "Found $WORKFLOW_COUNT GitHub workflow(s)"
             else
                 print_warning "No GitHub workflows found"
@@ -235,6 +235,6 @@ while true; do
     esac
     
     echo ""
-    read -p "Press Enter to continue..."
+    read -r -p "Press Enter to continue..."
     echo ""
 done

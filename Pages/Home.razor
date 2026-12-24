@@ -122,7 +122,6 @@
     <span class="oi oi-@(enableAI ? "lightbulb" : "ban")"></span> AI @(enableAI ? "On" : "Off")
 </button>
 <div class="search-mode-hint" aria-live="polite">@SearchModeHint</div>
-<br><br>
 
 @if (!string.IsNullOrEmpty(statusMessage))
 {
@@ -172,6 +171,11 @@
             </div>
         </div>
     </div>
+}
+
+@if (HasSearchResults() || abuseIpResult != null || urlScanResult != null)
+{
+    <div class="results-divider" role="separator"></div>
 }
 
 <!-- Fixed container for search results to prevent layout shifting -->
@@ -1972,25 +1976,23 @@
             {
                 foreach (var region in oracleData.regions)
                 {
-                    if (region.cidrs != null)
+                    // Oracle lists its IPv6 ranges separately, in the same format
+                    foreach (var cidrInfo in (region.cidrs ?? []).Concat(region.ipv6_cidrs ?? []))
                     {
-                        foreach (var cidrInfo in region.cidrs)
+                        if (!string.IsNullOrEmpty(cidrInfo.cidr) && cidrInfo.tags != null && cidrInfo.tags.Any())
                         {
-                            if (!string.IsNullOrEmpty(cidrInfo.cidr) && cidrInfo.tags != null && cidrInfo.tags.Any())
+                            if (IsIpInRange(enteredIp, cidrInfo.cidr))
                             {
-                                if (IsIpInRange(enteredIp, cidrInfo.cidr))
+                                string serviceInfo = $"{string.Join(", ", cidrInfo.tags)} ({region.region})";
+                                var match = new CloudMatch
                                 {
-                                    string serviceInfo = $"{string.Join(", ", cidrInfo.tags)} ({region.region})";
-                                    var match = new CloudMatch
-                                    {
-                                        ServiceInfo = serviceInfo,
-                                        CidrRange = cidrInfo.cidr
-                                    };
-                                    // Only add if we don't already have this exact match
-                                    if (!matchedServices.Any(m => m.ServiceInfo == match.ServiceInfo && m.CidrRange == match.CidrRange))
-                                    {
-                                        matchedServices.Add(match);
-                                    }
+                                    ServiceInfo = serviceInfo,
+                                    CidrRange = cidrInfo.cidr
+                                };
+                                // Only add if we don't already have this exact match
+                                if (!matchedServices.Any(m => m.ServiceInfo == match.ServiceInfo && m.CidrRange == match.CidrRange))
+                                {
+                                    matchedServices.Add(match);
                                 }
                             }
                         }
@@ -2295,6 +2297,7 @@
     {
         public string? region { get; set; }
         public List<OracleCidr>? cidrs { get; set; }
+        public List<OracleCidr>? ipv6_cidrs { get; set; }
     }
 
     private class OracleCidr

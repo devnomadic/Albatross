@@ -33,7 +33,7 @@ public sealed class ScanHistory
 
     public event EventHandler? Changed;
 
-    public IReadOnlyList<HistoryEntry> GetEntries()
+    public static IReadOnlyList<HistoryEntry> GetEntries()
     {
         var json = Preferences.Default.Get(IndexKey, "[]");
         try
@@ -97,7 +97,7 @@ public sealed class ScanHistory
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private void Save(List<HistoryEntry> entries) =>
+    private static void Save(List<HistoryEntry> entries) =>
         Preferences.Default.Set(IndexKey, JsonSerializer.Serialize(entries));
 
     // Ids are generated GUIDs ("N" format), never user input, so they are safe as file names

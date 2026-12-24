@@ -13,7 +13,7 @@ namespace Albatross.Tests
     {
         #region Helper Methods (copied from Home.razor for testing)
         
-        private bool IsIpInRange(IPAddress ip, string cidrRange)
+        private static bool IsIpInRange(IPAddress ip, string cidrRange)
         {
             try
             {
@@ -251,6 +251,20 @@ namespace Albatross.Tests
             // Arrange - Real AWS EC2 IPv6 range from us-east-1
             var ip = IPAddress.Parse("2600:1f69:7400::100");
             var cidr = "2600:1f69:7400::/40";
+
+            // Act
+            var result = IsIpInRange(ip, cidr);
+
+            // Assert
+            Assert.True(result);
+        }
+
+        [Fact]
+        public void IPv6_Oracle_Range_ShouldMatch()
+        {
+            // Arrange - Real Oracle Cloud IPv6 range from mx-monterrey-1
+            var ip = IPAddress.Parse("2603:c028:8000::1");
+            var cidr = "2603:c028:8000::/35";
 
             // Act
             var result = IsIpInRange(ip, cidr);

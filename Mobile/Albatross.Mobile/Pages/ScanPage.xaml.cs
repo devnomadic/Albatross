@@ -51,10 +51,10 @@ public partial class ScanPage : ContentPage
         var value = e.BarcodeResults.Select(b => b.RawValue ?? b.DisplayValue).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
         if (value is null) return;
 
-        MainThread.BeginInvokeOnMainThread(() => HandlePayload(value));
+        MainThread.BeginInvokeOnMainThread(async () => await HandlePayloadAsync(value));
     }
 
-    private async void HandlePayload(string raw)
+    private async Task HandlePayloadAsync(string raw)
     {
         if (_detected is not null || _navigating) return;
 
@@ -163,7 +163,7 @@ public partial class ScanPage : ContentPage
             }
 
             _detected = null;
-            HandlePayload(value);
+            await HandlePayloadAsync(value);
         }
         catch (PermissionException)
         {

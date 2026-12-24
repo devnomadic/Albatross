@@ -34,6 +34,8 @@ jobs:
   build-and-deploy:
     name: Build and Deploy Albatross to Production
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     
     outputs:
       spa-url: ${{ steps.spa-deploy.outputs.url }}
@@ -45,6 +47,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -58,7 +62,7 @@ jobs:
         cache: 'npm'
         
     - name: Install npm dependencies
-      run: npm ci
+      run: npm ci --ignore-scripts
       
     - name: Generate Version
       id: version
@@ -85,6 +89,10 @@ jobs:
         echo "🧪 Running unit tests..."
         dotnet test Tests/Albatross.Tests.csproj --configuration Release --logger "console;verbosity=normal" --no-restore
         
+    # The website and the worker both read these lists. If a download fails, the copy in the repo is used
+    - name: Update cloud IP lists
+      run: sh ./update-manifests.sh
+
     - name: Generate Auth Key and Build
       shell: pwsh
       env:
@@ -153,18 +161,22 @@ jobs:
         echo "Production SPA URL: ${SPA_URL}"
         
     - name: Create Release Artifacts
+      env:
+        RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        SPA_URL: ${{ steps.spa-deploy.outputs.url }}
+        WORKER_URL: ${{ steps.worker-deploy.outputs.url }}
       run: |
         # Create a release package
         mkdir -p release
         cp -r ./dist/wwwroot release/spa
-        cp cloudflare-worker.js release/
+        # Never copy cloudflare-worker.js here: it contains the real API keys and artifacts are public
         cp -r Generated release/
         
         # Create version info
-        echo "Version: ${{ steps.version.outputs.version }}" > release/VERSION.txt
+        echo "Version: ${RELEASE_VERSION}" > release/VERSION.txt
         echo "Built: $(date -u)" >> release/VERSION.txt
-        echo "SPA URL: ${{ steps.spa-deploy.outputs.url }}" >> release/VERSION.txt
-        echo "Worker URL: ${{ steps.worker-deploy.outputs.url }}" >> release/VERSION.txt
+        echo "SPA URL: ${SPA_URL}" >> release/VERSION.txt
+        echo "Worker URL: ${WORKER_URL}" >> release/VERSION.txt
         
     - name: Upload release artifacts
       uses: actions/upload-artifact@v4
@@ -185,6 +197,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Download release artifacts
       uses: actions/download-artifact@v4
@@ -195,14 +209,18 @@ jobs:
     - name: Create Release
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        RELEASE_VERSION: ${{ needs.build-and-deploy.outputs.version }}
+        BUILD_TIMESTAMP: ${{ needs.build-and-deploy.outputs.build-timestamp }}
+        BUILD_ID: ${{ needs.build-and-deploy.outputs.build-id }}
       run: |
         # Create tag and release using gh CLI
-        TAG_NAME="v${{ needs.build-and-deploy.outputs.version }}"
-        RELEASE_NAME="${{ needs.build-and-deploy.outputs.build-timestamp }} (${{ needs.build-and-deploy.outputs.build-id }})"
+        TAG_NAME="v${RELEASE_VERSION}"
+        RELEASE_NAME="${BUILD_TIMESTAMP} (${BUILD_ID})"
         DEPLOY_TIME=$(date -u)
         
-        # Safely sanitize commit message to prevent injection
-        SAFE_COMMIT_MESSAGE="$( printf '%s' '${{ github.event.head_commit.message }}' | head -c 500 | tr -d '\0\r' | sed 's/[`$"\\]/\\&/g' )"
+        # The commit message arrives as an environment variable, so the shell never runs its contents
+        SAFE_COMMIT_MESSAGE="$(printf '%s' "$COMMIT_MESSAGE" | head -c 500 | tr -d '\0\r')"
         
         # Create release body
         cat > release_body.md << EOF

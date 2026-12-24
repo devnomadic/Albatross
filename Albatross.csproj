@@ -22,14 +22,17 @@
       <!-- Create Generated directory if it doesn't exist -->
     <MakeDir Directories="$(MSBuildProjectDirectory)/Generated" Condition="!Exists('$(MSBuildProjectDirectory)/Generated')" />
     
-    <!-- Determine environment parameter from environment variable or default to production -->
+    <!-- Determine environment parameter from environment variable, or default to local for debug builds and production otherwise -->
     <PropertyGroup>
       <AlbatrossEnvironment Condition="'$(AlbatrossEnvironment)' == ''">$(ALBATROSS_ENVIRONMENT)</AlbatrossEnvironment>
+      <AlbatrossEnvironment Condition="'$(AlbatrossEnvironment)' == '' AND '$(Configuration)' == 'Debug'">local</AlbatrossEnvironment>
       <AlbatrossEnvironment Condition="'$(AlbatrossEnvironment)' == ''">production</AlbatrossEnvironment>
     </PropertyGroup>
     
     <!-- Run PowerShell script to generate auth key with environment parameter -->
-    <Exec Command="pwsh -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/Generate-AuthKey.ps1&quot; -OutputPath &quot;$(MSBuildProjectDirectory)/Generated&quot; -Environment &quot;$(AlbatrossEnvironment)&quot; -Verbose" 
+    <!-- BUILD_TIMESTAMP / BUILD_ID come from the deploy workflows (the same values as the release tag);
+         when they are empty (local builds) the script generates its own. -->
+    <Exec Command="pwsh -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/Generate-AuthKey.ps1&quot; -OutputPath &quot;$(MSBuildProjectDirectory)/Generated&quot; -Environment &quot;$(AlbatrossEnvironment)&quot; -BuildTimestamp &quot;$(BUILD_TIMESTAMP)&quot; -BuildId &quot;$(BUILD_ID)&quot; -Verbose"
           ContinueOnError="false" 
           WorkingDirectory="$(MSBuildProjectDirectory)" />
     
