@@ -1119,9 +1119,8 @@ function searchOracleManifest(ipAddress, manifestData) {
   if (!manifestData.regions) return matches;
   
   for (const region of manifestData.regions) {
-    if (!region.cidrs) continue;
-    
-    for (const cidr of region.cidrs) {
+    // Oracle lists its IPv6 ranges separately, in the same format
+    for (const cidr of [...(region.cidrs ?? []), ...(region.ipv6_cidrs ?? [])]) {
       if (isIpInRange(ipAddress, cidr.cidr)) {
         matches.push({
           provider: 'Oracle',

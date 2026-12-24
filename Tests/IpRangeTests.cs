@@ -260,6 +260,20 @@ namespace Albatross.Tests
         }
 
         [Fact]
+        public void IPv6_Oracle_Range_ShouldMatch()
+        {
+            // Arrange - Real Oracle Cloud IPv6 range from mx-monterrey-1
+            var ip = IPAddress.Parse("2603:c028:8000::1");
+            var cidr = "2603:c028:8000::/35";
+
+            // Act
+            var result = IsIpInRange(ip, cidr);
+
+            // Assert
+            Assert.True(result);
+        }
+
+        [Fact]
         public void IPv6_GCP_Range_ShouldMatch()
         {
             // Arrange - Real GCP IPv6 range

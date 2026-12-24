@@ -7,6 +7,19 @@ MANIFEST_DIR=./wwwroot/ip-manifests
 AZURE_PAGE="https://www.microsoft.com/en-us/download/confirmation.aspx?id=56519"
 AZURE_FILES="https://download.microsoft.com/download/7/1/D/71D86715-5596-4529-9B13-DA13A5DE5B63"
 
+# What a complete manifest looks like: every range list the site and worker search is present and well formed
+AWS_CHECK='(.prefixes | length > 0 and all(.[]; .ip_prefix | type == "string"))
+    and (.ipv6_prefixes | length > 0 and all(.[]; .ipv6_prefix | type == "string"))'
+GCP_CHECK='.prefixes | length > 0 and all(.[]; (.ipv4Prefix // .ipv6Prefix) | type == "string")'
+ORACLE_CHECK='.regions | length > 0 and all(.[]; (.cidrs | type == "array")
+    and all(.cidrs[], (.ipv6_cidrs // [])[]; .cidr | type == "string"))'
+AZURE_CHECK='.values | length > 0 and all(.[]; .properties.addressPrefixes | type == "array" and all(.[]; type == "string"))'
+
+if ! command -v jq >/dev/null 2>&1; then
+    echo "⚠️  jq is needed to check the downloads. Keeping the existing manifests"
+    exit 0
+fi
+
 TMP_DIR=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -15,16 +28,15 @@ download() {
     curl --proto '=https' -fsSL "$1" -o "$2"
 }
 
-# Usage: update_manifest <name> <file name> <url> <version field that a real manifest contains>
+# Usage: update_manifest <name> <file name> <url> <version field> <jq check for a complete manifest>
 update_manifest() {
     if ! download "$3" "$TMP_DIR/$2"; then
         echo "❌ Failed to download $1 manifest"
         return 1
     fi
 
-    # Verify it's actually the manifest and not an error page
-    version=$(grep -o "\"$4\": *[^,]*" "$TMP_DIR/$2" | head -n 1 | cut -d':' -f2- | tr -d ' "\r')
-    if [ -z "$version" ]; then
+    # Parse the whole file, so an error page or a cut-off download is rejected
+    if ! version=$(jq -er ".$4" "$TMP_DIR/$2" 2>/dev/null) || ! jq -e "$5" "$TMP_DIR/$2" >/dev/null 2>&1; then
         echo "❌ Downloaded $1 file is not a valid manifest"
         return 1
     fi
@@ -43,7 +55,7 @@ update_azure_from_page() {
         echo "❌ Could not discover current Azure Service Tags URL"
         return 1
     fi
-    update_manifest "Azure" azure.json "$url" changeNumber
+    update_manifest "Azure" azure.json "$url" changeNumber "$AZURE_CHECK"
 }
 
 update_azure_from_recent_dates() {
@@ -55,7 +67,7 @@ update_azure_from_recent_dates() {
             date=$(date -d "${days} days ago" +%Y%m%d)
         fi
         # Most of these dates don't exist, so failures are expected here
-        if update_manifest "Azure" azure.json "$AZURE_FILES/ServiceTags_Public_${date}.json" changeNumber 2>/dev/null >"$TMP_DIR/azure.log"; then
+        if update_manifest "Azure" azure.json "$AZURE_FILES/ServiceTags_Public_${date}.json" changeNumber "$AZURE_CHECK" 2>/dev/null >"$TMP_DIR/azure.log"; then
             cat "$TMP_DIR/azure.log"
             return 0
         fi
@@ -72,15 +84,15 @@ cp "$MANIFEST_DIR"/*.json ./manifest-backup/ 2>/dev/null || true
 
 # One provider failing must not stop the others or the build: its existing file stays in use
 echo "📡 Downloading AWS IP ranges..."
-update_manifest "AWS" aws.json "https://ip-ranges.amazonaws.com/ip-ranges.json" syncToken \
+update_manifest "AWS" aws.json "https://ip-ranges.amazonaws.com/ip-ranges.json" syncToken "$AWS_CHECK" \
     || echo "⚠️  Keeping existing AWS manifest"
 
 echo "📡 Downloading GCP IP ranges..."
-update_manifest "GCP" gcp.json "https://www.gstatic.com/ipranges/cloud.json" creationTime \
+update_manifest "GCP" gcp.json "https://www.gstatic.com/ipranges/cloud.json" creationTime "$GCP_CHECK" \
     || echo "⚠️  Keeping existing GCP manifest"
 
 echo "📡 Downloading Oracle IP ranges..."
-update_manifest "Oracle" oracle.json "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json" last_updated_timestamp \
+update_manifest "Oracle" oracle.json "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json" last_updated_timestamp "$ORACLE_CHECK" \
     || echo "⚠️  Keeping existing Oracle manifest"
 
 echo "📡 Downloading Azure IP ranges..."
