@@ -1,5 +1,13 @@
 # Albatross
 
+[![CI](https://github.com/devnomadic/Albatross/actions/workflows/ci.yml/badge.svg)](https://github.com/devnomadic/Albatross/actions/workflows/ci.yml)
+[![Deploy Production](https://github.com/devnomadic/Albatross/actions/workflows/deploy-production.yml/badge.svg)](https://github.com/devnomadic/Albatross/actions/workflows/deploy-production.yml)
+[![Deploy Dev](https://github.com/devnomadic/Albatross/actions/workflows/deploy-dev.yml/badge.svg)](https://github.com/devnomadic/Albatross/actions/workflows/deploy-dev.yml)
+[![Mobile Release](https://github.com/devnomadic/Albatross/actions/workflows/mobile-release.yml/badge.svg)](https://github.com/devnomadic/Albatross/actions/workflows/mobile-release.yml)
+[![CodeQL](https://github.com/devnomadic/Albatross/actions/workflows/codeql.yml/badge.svg)](https://github.com/devnomadic/Albatross/actions/workflows/codeql.yml)
+[![SonarQube](https://github.com/devnomadic/Albatross/actions/workflows/sonarqube.yml/badge.svg)](https://github.com/devnomadic/Albatross/actions/workflows/sonarqube.yml)
+[![SonarQube OSS](https://github.com/devnomadic/Albatross/actions/workflows/sonarqube-oss.yml/badge.svg)](https://github.com/devnomadic/Albatross/actions/workflows/sonarqube-oss.yml)
+
 A modern Blazor WebAssembly application that provides comprehensive IP address analysis and abuse checking functionality. Albatross combines cloud IP range detection with AbuseIPDB reputation checking and AI-powered risk assessment through a secure Cloudflare Worker proxy.
 
 ## Features
