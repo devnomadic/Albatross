@@ -51,6 +51,7 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v7
       with:
+        persist-credentials: false
         fetch-depth: 0   # full history for accurate blame
 
     - name: Setup Java (required by the Android build)

@@ -47,6 +47,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -155,6 +157,10 @@ jobs:
         echo "Production SPA URL: ${SPA_URL}"
         
     - name: Create Release Artifacts
+      env:
+        RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        SPA_URL: ${{ steps.spa-deploy.outputs.url }}
+        WORKER_URL: ${{ steps.worker-deploy.outputs.url }}
       run: |
         # Create a release package
         mkdir -p release
@@ -163,10 +169,10 @@ jobs:
         cp -r Generated release/
         
         # Create version info
-        echo "Version: ${{ steps.version.outputs.version }}" > release/VERSION.txt
+        echo "Version: ${RELEASE_VERSION}" > release/VERSION.txt
         echo "Built: $(date -u)" >> release/VERSION.txt
-        echo "SPA URL: ${{ steps.spa-deploy.outputs.url }}" >> release/VERSION.txt
-        echo "Worker URL: ${{ steps.worker-deploy.outputs.url }}" >> release/VERSION.txt
+        echo "SPA URL: ${SPA_URL}" >> release/VERSION.txt
+        echo "Worker URL: ${WORKER_URL}" >> release/VERSION.txt
         
     - name: Upload release artifacts
       uses: actions/upload-artifact@v4
@@ -187,6 +193,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Download release artifacts
       uses: actions/download-artifact@v4
@@ -198,10 +206,13 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        RELEASE_VERSION: ${{ needs.build-and-deploy.outputs.version }}
+        BUILD_TIMESTAMP: ${{ needs.build-and-deploy.outputs.build-timestamp }}
+        BUILD_ID: ${{ needs.build-and-deploy.outputs.build-id }}
       run: |
         # Create tag and release using gh CLI
-        TAG_NAME="v${{ needs.build-and-deploy.outputs.version }}"
-        RELEASE_NAME="${{ needs.build-and-deploy.outputs.build-timestamp }} (${{ needs.build-and-deploy.outputs.build-id }})"
+        TAG_NAME="v${RELEASE_VERSION}"
+        RELEASE_NAME="${BUILD_TIMESTAMP} (${BUILD_ID})"
         DEPLOY_TIME=$(date -u)
         
         # The commit message arrives as an environment variable, so the shell never runs its contents

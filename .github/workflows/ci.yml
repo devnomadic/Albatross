@@ -21,6 +21,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -30,19 +32,19 @@ jobs:
     - name: Check code formatting
       run: dotnet format Albatross.sln --verify-no-changes
       
-    - name: Lint JavaScript/Worker file
+    - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: ${{ env.NODE_VERSION }}
         
-    - name: Install ESLint
-      run: npm install -g --ignore-scripts eslint@8.57.1  # last version line that accepts the flags used below
-      
-    - name: Lint Cloudflare Worker
+    # Copied to .mjs so Node always parses them as modules
+    - name: Check worker syntax
       run: |
-        if [ -f "cloudflare-worker.js" ]; then
-          eslint cloudflare-worker.js --no-eslintrc --env es6,browser --parser-options '{"ecmaVersion": 2022}' || echo "ESLint issues found"
-        fi
+        for file in cloudflare-worker.template.js worker/*.js; do
+          cp "$file" "$RUNNER_TEMP/check.mjs"
+          node --check "$RUNNER_TEMP/check.mjs"
+          echo "✅ $file"
+        done
 
   build-and-test:
     name: Build and Test
@@ -53,6 +55,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -98,6 +102,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -137,6 +143,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -174,6 +182,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
       
     - name: Setup .NET
       uses: actions/setup-dotnet@v4

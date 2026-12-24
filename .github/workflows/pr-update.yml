@@ -2,7 +2,8 @@
 name: PR Update
 
 on:
-  workflow_run:
+  # Safe here: this workflow never checks out or runs code from the pull request, it only reads statuses and comments
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["CI", "Deploy Dev"]
     types: [completed]
   pull_request:

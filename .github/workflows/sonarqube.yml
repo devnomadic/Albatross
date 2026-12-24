@@ -48,6 +48,7 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v7
       with:
+        persist-credentials: false
         fetch-depth: 0   # full history for accurate blame / new-code detection
 
     - name: Setup Java (required by the scanner)
