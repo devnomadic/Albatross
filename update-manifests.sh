@@ -23,17 +23,19 @@ fi
 TMP_DIR=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# Usage: download <url> <output file>. Fails on HTTP errors instead of saving the error page.
+# Usage: download <url> <output file>. Fails on HTTP errors instead of saving the error page, and gives up
+# on a server that stalls so it can't hold up a deployment.
 download() {
-    curl --proto '=https' -fsSL "$1" -o "$2"
+    curl --proto '=https' --connect-timeout 15 --max-time 60 -fsSL "$1" -o "$2"
 }
 
 # Usage: update_manifest <name> <file name> <url> <version field> <jq check for a complete manifest>
 update_manifest() {
-    if ! download "$3" "$TMP_DIR/$2"; then
+    download "$3" "$TMP_DIR/$2" || {
+        code=$?
         echo "❌ Failed to download $1 manifest"
-        return 1
-    fi
+        return "$code"
+    }
 
     # Parse the whole file, so an error page or a cut-off download is rejected
     if ! version=$(jq -er ".$4" "$TMP_DIR/$2" 2>/dev/null) || ! jq -e "$5" "$TMP_DIR/$2" >/dev/null 2>&1; then
@@ -70,6 +72,9 @@ update_azure_from_recent_dates() {
         if update_manifest "Azure" azure.json "$AZURE_FILES/ServiceTags_Public_${date}.json" changeNumber "$AZURE_CHECK" 2>/dev/null >"$TMP_DIR/azure.log"; then
             cat "$TMP_DIR/azure.log"
             return 0
+        elif [ $? -eq 28 ]; then
+            echo "❌ The Azure download timed out"
+            return 1
         fi
     done
     return 1

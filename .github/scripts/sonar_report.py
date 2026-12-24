@@ -28,6 +28,7 @@ METRICS = ('ncloc,bugs,vulnerabilities,code_smells,security_hotspots,coverage,te
 SEVERITIES = ('BLOCKER', 'CRITICAL', 'MAJOR', 'MINOR', 'INFO')
 TYPES = ('BUG', 'VULNERABILITY', 'CODE_SMELL')
 ISSUE_FIELDS = ('severity', 'type', 'file', 'line', 'message', 'rule', 'effort')
+MAX_RESULTS = 10_000  # the search API never returns more than this
 MAX_SUMMARY_BYTES = 1_000_000  # GitHub drops a step's whole summary when it is over 1 MiB
 RATING = {'1.0': 'A', '2.0': 'B', '3.0': 'C', '4.0': 'D', '5.0': 'E', '1': 'A', '2': 'B', '3': 'C', '4': 'D', '5': 'E'}
 
@@ -52,13 +53,14 @@ def wait_for_task():
 
 
 def paged(path, field, **params):
+    """Return the results and how many the server has in total, which is more when MAX_RESULTS cuts them off."""
     items, page = [], 1
     while True:
         data = get(path, p=page, ps=500, **params)
         items += data[field]
         total = data.get('paging', {}).get('total', data.get('total', 0))
-        if len(items) >= min(total, 10000) or not data[field]:
-            return items
+        if len(items) >= min(total, MAX_RESULTS) or not data[field]:
+            return items, max(total, len(items))
         page += 1
 
 
@@ -119,8 +121,8 @@ def issue_tables(rows, heading):
     return lines
 
 
-def export_issues(issues):
-    """Write every issue to issues.csv (worst first) and issues.md (grouped by file) and return the rows."""
+def export_issues(issues, note):
+    """Write the issues to issues.csv (worst first) and issues.md (grouped by file) and return the rows."""
     rank = {s: n for n, s in enumerate(SEVERITIES)}
     rows = [{**{f: i.get(f, '') for f in ISSUE_FIELDS}, 'file': i['component'].split(':', 1)[-1]} for i in issues]
 
@@ -131,7 +133,7 @@ def export_issues(issues):
         writer.writeheader()
         writer.writerows(rows)
 
-    lines = [f'# SonarQube issues: {len(rows)}', '', *issue_tables(rows, '##')]
+    lines = [f'# SonarQube issues: {len(rows)}', '', *note, *issue_tables(rows, '##')]
     (OUT / 'issues.md').write_text('\n'.join(lines), encoding='utf-8')
     return rows
 
@@ -146,18 +148,24 @@ def main():
     gate = get('/api/qualitygates/project_status', projectKey=KEY)['projectStatus']
     measures = {m['metric']: m.get('value') for m in
                 get('/api/measures/component', component=KEY, metricKeys=METRICS)['component']['measures']}
-    issues = paged('/api/issues/search', 'issues', componentKeys=KEY, resolved='false')
-    sonar_total = len(issues)
+    issues, sonar_total = paged('/api/issues/search', 'issues', componentKeys=KEY, resolved='false')
+    sonar_missing = sonar_total - len(issues)
     workflows = load_extra('zizmor.sarif', zizmor_issues)
     scripts = load_extra('shellcheck.json', shellcheck_issues)
     issues += workflows + scripts
-    hotspots = paged('/api/hotspots/search', 'hotspots', project=KEY)
+    hotspots, hotspot_total = paged('/api/hotspots/search', 'hotspots', project=KEY)
+    note = []
+    if sonar_missing or hotspot_total > len(hotspots):
+        text = (f'This report is incomplete. SonarQube returns at most {MAX_RESULTS} results: {sonar_missing} of '
+                f'{sonar_total} issues and {hotspot_total - len(hotspots)} of {hotspot_total} hotspots are missing.')
+        print(f'::warning::{text}')
+        note = [f'**{text}**', '']
     for name, data in (('qualitygate', gate), ('measures', measures), ('issues', issues), ('hotspots', hotspots)):
         (OUT / f'{name}.json').write_text(json.dumps(data, indent=1))
-    rows = export_issues(issues)
+    rows = export_issues(issues, note)
 
     status = gate['status']
-    lines = [f'## SonarQube: quality gate **{"PASSED" if status == "OK" else status}**', '']
+    lines = [f'## SonarQube: quality gate **{"PASSED" if status == "OK" else status}**', '', *note]
     failed = [c for c in gate.get('conditions', []) if c['status'] == 'ERROR']
     if failed:
         lines += ['Failed conditions:', '']
@@ -169,7 +177,7 @@ def main():
     lines += [f'| {m} | {fmt_measure(m, v)} |' for m, v in sorted(measures.items()) if v is not None] + ['']
 
     counts = collections.Counter((i.get('type'), i.get('severity')) for i in issues)
-    lines += [f'### Open issues: {len(issues)}', '',
+    lines += [f'### Open issues: {len(issues) + sonar_missing}', '',
               f'SonarQube {sonar_total}, workflows (zizmor) {len(workflows)}, shell scripts (shellcheck) {len(scripts)}. '
               'Only the SonarQube ones count towards the quality gate.', '', '| Severity | ' + ' | '.join(TYPES) + ' |',
               '|---|' + '---|' * len(TYPES)]
@@ -188,7 +196,7 @@ def main():
         lines += ['### Bugs, vulnerabilities and critical smells (first 50)', '']
         lines += [f'- **{i.get("severity")}** {i.get("type")} `{i["component"].split(":", 1)[-1]}:{i.get("line", "")}` '
                   f'{i["message"]} ({i["rule"]})' for i in worst]
-    lines += ['', f'All {len(rows)} issues: `issues.csv` and `issues.md` in the `sonarqube-oss-report` artifact '
+    lines += ['', f'{"The first" if sonar_missing else "All"} {len(rows)} issues: `issues.csv` and `issues.md` in the `sonarqube-oss-report` artifact '
               'of this run.']
 
     summary = '\n'.join(lines) + '\n'
@@ -196,7 +204,7 @@ def main():
     print(summary)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         # The job summary also gets the full list, collapsed, unless that would push it over GitHub's limit
-        full_list = '\n'.join(['', '<details>', f'<summary>Show all {len(rows)} issues by file</summary>', '',
+        full_list = '\n'.join(['', '<details>', f'<summary>Show {"the first" if sonar_missing else "all"} {len(rows)} issues by file</summary>', '',
                                *issue_tables(rows, '####'), '</details>', ''])
         if rows and len((summary + full_list).encode()) <= MAX_SUMMARY_BYTES:
             summary += full_list
