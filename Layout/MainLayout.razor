@@ -31,7 +31,7 @@
         </article>        <div class="footer">
             <div class="build-number">
                 <span class="build-label">Build:</span>
-                <a href="@BuildLink" target="_blank" rel="noopener noreferrer" title="Build @BuildInfo (@BuildConstants.Environment)"><span class="build-value">@BuildInfo</span></a>
+                <a href="@BuildLink" target="_blank" rel="noopener noreferrer" title="Build @BuildVersion (@BuildConstants.Environment)"><span class="build-value">@BuildConstants.BuildTimestamp</span></a>
             </div><div class="cloud-logos">
                 <a href="/ip-manifests/azure.json" target="_blank">
                     <img src="/images/Azure.png" alt="Azure" width="3%" border="0" />
@@ -58,20 +58,21 @@
 
 @code {
     const string RepoUrl = "https://github.com/devnomadic/Albatross";
-    string BuildInfo = string.Empty;
+    string BuildVersion = string.Empty;
     string BuildLink = RepoUrl;
     bool isDarkTheme;
 
     protected override void OnInitialized()
     {
+        // The footer shows only the timestamp; the full version is used for the tooltip and the release link.
         // Same format as the production release tag (v{yyyyMMdd-HHmm}-{commit}); the deploy workflows pass
         // the timestamp and short commit SHA through BUILD_TIMESTAMP / BUILD_ID into Generated/BuildConstants.cs
         var shortId = BuildConstants.BuildId.Length >= 8
             ? BuildConstants.BuildId.Substring(0, 8)
             : BuildConstants.BuildId;
-        BuildInfo = $"{BuildConstants.BuildTimestamp}-{shortId}";
+        BuildVersion = $"{BuildConstants.BuildTimestamp}-{shortId}";
         BuildLink = BuildConstants.Environment == "production"
-            ? $"{RepoUrl}/releases/tag/v{BuildInfo}"
+            ? $"{RepoUrl}/releases/tag/v{BuildVersion}"
             : RepoUrl;
     }
 
