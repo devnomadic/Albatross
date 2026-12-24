@@ -53,7 +53,8 @@ const listCache = new Map(); // per isolate: id -> { loadedAt, failedAt, data, p
  */
 export class CompactDomainSet {
   constructor(domains) {
-    const sorted = [...new Set(domains)].sort();
+    // Must be the same plain < order that has() searches with. localeCompare orders differently and would miss entries.
+    const sorted = [...new Set(domains)].sort((a, b) => (a < b ? -1 : 1));
     this.blob = sorted.join('\n');
     this.offsets = new Uint32Array(sorted.length + 1);
     let pos = 0;
@@ -90,12 +91,12 @@ export function parseWildcardDomains(text) {
     const line = raw.trim().toLowerCase();
     if (!line) continue;
     if (line.startsWith('#') || line.startsWith('!')) {
-      const m = /^[#!]\s*(version|last modified|number of entries):\s*(.+)$/i.exec(raw.trim());
+      const m = /^[#!]\s*(version|last modified|number of entries):(.+)$/i.exec(raw.trim());
       if (m) {
         const key = m[1].toLowerCase();
         if (key === 'version') meta.version = m[2].trim();
         else if (key === 'last modified') meta.lastModified = m[2].trim();
-        else meta.declaredEntries = parseInt(m[2], 10) || null;
+        else meta.declaredEntries = Number.parseInt(m[2], 10) || null;
       }
       continue;
     }
@@ -128,7 +129,7 @@ async function downloadList(id) {
         cf: { cacheTtl: REFRESH_SECONDS, cacheEverything: true }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
-      const length = parseInt(res.headers.get('content-length') || '0', 10);
+      const length = Number.parseInt(res.headers.get('content-length') || '0', 10);
       if (length > MAX_LIST_BYTES) throw new Error(`list is too large (${length} bytes)`);
       const text = await res.text();
       if (text.length > MAX_LIST_BYTES) throw new Error(`list is too large (${text.length} bytes)`);

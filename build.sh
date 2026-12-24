@@ -16,7 +16,7 @@ if command -v dotnet >/dev/null 2>&1; then
     DOTNET_CMD="dotnet"
 else
     echo "🔧 Installing .NET 10.0 locally..."
-    curl -sSL https://dot.net/v1/dotnet-install.sh > dotnet-install.sh
+    curl --proto '=https' -sSL https://dot.net/v1/dotnet-install.sh > dotnet-install.sh
     chmod +x dotnet-install.sh
     ./dotnet-install.sh -c 10.0 -InstallDir ./dotnet
     DOTNET_CMD="./dotnet/dotnet"

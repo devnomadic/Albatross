@@ -564,7 +564,7 @@ async function handleCombinedRequest(request, env) {
   // Get URL parameters (use normalized lowercase URL for parsing)
   const url = new URL(isApiHostname ? request.url.toLowerCase() : normalizedUrl);
   const ipAddress = url.searchParams.get('ipaddress'); // lowercase parameter name
-  const rawMaxAgeInDays = parseInt(url.searchParams.get('maxageindays'), 10);
+  const rawMaxAgeInDays = Number.parseInt(url.searchParams.get('maxageindays'), 10);
   // Enforce AbuseIPDB's supported maxAgeInDays range of 1-365 (default 30 when missing/invalid)
   const maxAgeInDays = Number.isNaN(rawMaxAgeInDays) ? 30 : Math.min(365, Math.max(1, rawMaxAgeInDays));
   const verbose = url.searchParams.get('verbose') === 'true';
@@ -669,10 +669,7 @@ async function handleCombinedRequest(request, env) {
     const [abuseIPDBResponse, radarResponse] = await Promise.allSettled(apiCalls);
     
     // Wait for cloud manifest search if it was initiated
-    let cloudMatches = null;
-    if (cloudManifestPromise) {
-      cloudMatches = await cloudManifestPromise;
-    }
+    const cloudMatches = await cloudManifestPromise;
 
     // Process AbuseIPDB response
     let abuseIPDBData = null;
@@ -1200,11 +1197,11 @@ function isTimestampValid(timestamp) {
     }
     
     // Parse the timestamp (yyyyMMddHHmm format)
-    const year = parseInt(timestamp.substring(0, 4));
-    const month = parseInt(timestamp.substring(4, 6)) - 1; // JavaScript months are 0-based
-    const day = parseInt(timestamp.substring(6, 8));
-    const hour = parseInt(timestamp.substring(8, 10));
-    const minute = parseInt(timestamp.substring(10, 12));
+    const year = Number.parseInt(timestamp.substring(0, 4));
+    const month = Number.parseInt(timestamp.substring(4, 6)) - 1; // JavaScript months are 0-based
+    const day = Number.parseInt(timestamp.substring(6, 8));
+    const hour = Number.parseInt(timestamp.substring(8, 10));
+    const minute = Number.parseInt(timestamp.substring(10, 12));
     
     // Create the timestamp date
     const timestampDate = new Date(Date.UTC(year, month, day, hour, minute));
@@ -1251,9 +1248,9 @@ function isIpInRange(ip, cidrRange) {
     }
     
     const rangeIp = parts[0];
-    const prefix = parseInt(parts[1], 10);
+    const prefix = Number.parseInt(parts[1], 10);
     
-    if (isNaN(prefix)) {
+    if (Number.isNaN(prefix)) {
       console.error('Invalid prefix length:', parts[1], 'in', cidrRange);
       return false;
     }
@@ -1396,7 +1393,7 @@ function ipv6ToBits(ip) {
   let bits = '';
   
   for (const part of parts) {
-    const num = parseInt(part, 16);
+    const num = Number.parseInt(part, 16);
     bits += num.toString(2).padStart(16, '0');
   }
   

@@ -117,7 +117,7 @@ export function decodeScanTarget(raw) {
 
   if (/^(?:[0-9a-f]{2})+$/i.test(value)) {
     try {
-      const bytes = new Uint8Array(value.match(/../g).map((h) => parseInt(h, 16)));
+      const bytes = new Uint8Array(value.match(/../g).map((h) => Number.parseInt(h, 16)));
       const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
       if (looksLikeUrl(decoded)) return { ok: true, url: decoded, encoding: 'hex' };
     } catch { /* fall through */ }
@@ -442,7 +442,7 @@ async function fetchRdap(url) {
   let res = await fetchWithTimeout(url, init, 8000);
   if (res.status === 429 || res.status === 503) {
     // One retry, honouring a short Retry-After
-    const retryAfter = parseInt(res.headers.get('retry-after') || '', 10);
+    const retryAfter = Number.parseInt(res.headers.get('retry-after') || '', 10);
     const waitMs = Number.isFinite(retryAfter) ? Math.min(retryAfter * 1000, 3000) : 1500;
     try { await res.body?.cancel(); } catch { /* ignore */ }
     await new Promise((r) => setTimeout(r, waitMs));
@@ -482,8 +482,8 @@ function parseRdapResponse(json, domain, sourceUrl) {
     created,
     expires,
     updated,
-    ageDays: createdDate && !isNaN(createdDate) ? daysBetween(createdDate, now) : null,
-    daysUntilExpiry: expiresDate && !isNaN(expiresDate) ? daysBetween(now, expiresDate) : null,
+    ageDays: createdDate && !Number.isNaN(createdDate.getTime()) ? daysBetween(createdDate, now) : null,
+    daysUntilExpiry: expiresDate && !Number.isNaN(expiresDate.getTime()) ? daysBetween(now, expiresDate) : null,
     registrationDateRedacted: registrationRedacted,
     expirationDateRedacted: expirationRedacted,
     note: registrationRedacted
@@ -564,18 +564,18 @@ const WHOIS_QUERY_FORMATS = {
 };
 
 // Optional "a. " item prefix used by JPRS (.jp); bracketed labels are also JPRS style
-const WHOIS_PREFIX = String.raw`^\s*(?:[a-z]\.\s*)?`;
-const whoisField = (labels) => new RegExp(`${WHOIS_PREFIX}(?:${labels})\\s*:?[ \\t]*(.+?)\\s*$`, 'im');
+const WHOIS_PREFIX = String.raw`^[ \t]*(?:[a-z]\.[ \t]*)?`;
+const whoisField = (labels) => new RegExp(`${WHOIS_PREFIX}(?:${labels})\\s*(?::[ \\t]*)?(\\S.*)$`, 'im');
 const WHOIS_FIELD_PATTERNS = {
   created: whoisField(String.raw`Creation Date|Created On|Created|created|Registered on|Registered|Registration Time|Registration Date|Domain Registration Date|domain_dateregistered|Domain Create Date|\[Created on\]|\[Registered Date\]|\[登録年月日\]`),
   expires: whoisField(String.raw`Registry Expiry Date|Registrar Registration Expiration Date|Expiration Date|Expiry Date|Expiration Time|Expires On|Expires|expire|paid-till|domain_datebilleduntil|Renewal Date|\[Expires on\]|\[有効期限\]|\[State\]\s+Connected\s*\(`),
   updated: whoisField(String.raw`Updated Date|Last Updated|Last Modified|Changed|changed|last-update|domain_datelastmodified|\[Last Updated\]|\[Last Update\]|\[最終更新\]`),
-  registrar: /^\s*(?:Registrar|Sponsoring Registrar|registrar|Registrar Name|domain_registrar)\s*:[ \t]*(?:\r?\n\s*Name:[ \t]*)?(.+?)\s*$/im
+  registrar: /^[ \t]*(?:Registrar|Sponsoring Registrar|registrar|Registrar Name|domain_registrar)[ \t]*:[ \t]*(?:\r?\n\s*Name:[ \t]*)?(\S.*)$/im
 };
 
 function parseWhoisDate(value) {
   if (!value) return null;
-  const cleaned = value.replace(/\)\s*$/, '').replace(/\s*\((?:JST|UTC|GMT)\s*$/i, '').replace(/\s*\((?:JST|UTC|GMT)\)\s*$/i, '').replace(/^(\d{4})\/(\d{2})\/(\d{2})/, '$1-$2-$3').trim();
+  const cleaned = value.trim().replace(/\)$/, '').trim().replace(/\((?:JST|UTC|GMT)\)?$/i, '').replace(/^(\d{4})\/(\d{2})\/(\d{2})/, '$1-$2-$3').trim();
   const t = Date.parse(cleaned);
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
@@ -593,7 +593,7 @@ async function lookupWhois(domain, connect) {
   if (/no match|not found|no data found|no entries found|status:\s*(free|available)|is free|object does not exist|no object found/i.test(text) && !WHOIS_FIELD_PATTERNS.registrar.test(text)) {
     return { ok: false, notFound: true, server, error: `Domain not found in WHOIS (${server})` };
   }
-  const field = (k) => WHOIS_FIELD_PATTERNS[k].exec(text)?.[1] || null;
+  const field = (k) => WHOIS_FIELD_PATTERNS[k].exec(text)?.[1].trim() || null;
   const created = parseWhoisDate(field('created'));
   const expires = parseWhoisDate(field('expires'));
   const updated = parseWhoisDate(field('updated'));
@@ -617,7 +617,7 @@ async function lookupWhois(domain, connect) {
       note: created ? null : `The .${tld} WHOIS service (${server}) does not publish a registration date, so domain age cannot be determined.`,
       registrar: registrar && !/^(not disclosed|redacted)/i.test(registrar) ? registrar.replace(/^Name:\s*/i, '') : null,
       status: [],
-      nameservers: [...text.matchAll(/^\s*(?:[a-z]\.\s*)?(?:Name Server|nserver|Nameserver|\[Name Server\])\s*:?[ \t]*([a-z0-9.-]+\.[a-z]{2,})/gim)].map((m) => m[1].toLowerCase()).slice(0, 8),
+      nameservers: [...text.matchAll(/^[ \t]*(?:[a-z]\.[ \t]*)?(?:Name Server|nserver|Nameserver|\[Name Server\])\s*(?::[ \t]*)?([a-z0-9.-]+\.[a-z]{2,})/gim)].map((m) => m[1].toLowerCase()).slice(0, 8),
       source: `whois://${server}`,
       method: 'whois'
     }
@@ -770,7 +770,7 @@ async function checkSecurityTxt(origin) {
     const url = `${origin}/.well-known/security.txt`;
     const res = await fetchWithTimeout(url, { headers: { 'User-Agent': SCANNER_USER_AGENT } }, 5000);
     const { text } = await readBodyLimited(res, 32_768);
-    const present = res.ok && /^\s*(contact|expires|policy)\s*:/im.test(text);
+    const present = res.ok && /^[ \t]*(contact|expires|policy)[ \t]*:/im.test(text);
     return { present, url, statusCode: res.status };
   } catch (error) {
     return { present: false, error: error.message };
@@ -925,8 +925,8 @@ function parseSetCookie(header, requestUrl) {
 
   let expires = null;
   if (attr['max-age'] !== undefined && /^-?\d+$/.test(String(attr['max-age']))) {
-    expires = new Date(Date.now() + parseInt(attr['max-age'], 10) * 1000).toISOString();
-  } else if (typeof attr.expires === 'string' && !isNaN(Date.parse(attr.expires))) {
+    expires = new Date(Date.now() + Number.parseInt(attr['max-age'], 10) * 1000).toISOString();
+  } else if (typeof attr.expires === 'string' && !Number.isNaN(Date.parse(attr.expires))) {
     expires = new Date(attr.expires).toISOString();
   }
 
@@ -1057,7 +1057,7 @@ function analyzeSecurityHeaders(headers, isHttps) {
   } else if (!hsts) {
     add('Strict-Transport-Security', 'missing', null, 'HSTS not set; browsers may be downgraded to HTTP on first visit');
   } else {
-    const maxAge = parseInt(/max-age=(\d+)/i.exec(hsts)?.[1] || '0', 10);
+    const maxAge = Number.parseInt(/max-age=(\d+)/i.exec(hsts)?.[1] || '0', 10);
     const weak = maxAge < 15_552_000; // 180 days
     add('Strict-Transport-Security', weak ? 'weak' : 'good', hsts,
       weak ? 'max-age below 180 days' : `${/includesubdomains/i.test(hsts) ? 'includeSubDomains' : 'host only'}${/preload/i.test(hsts) ? ', preload' : ''}`);
@@ -1341,7 +1341,7 @@ function fingerprintTechnologies({ headers, html, cookies, runtimeLibraries, ren
   if (headers.get('x-varnish')) add('Varnish', 'Cache', null, 'header', 'X-Varnish');
   if (headers.get('x-nextjs-cache') || headers.get('x-nextjs-prerender')) add('Next.js', 'JavaScript framework', null, 'header', 'X-Nextjs-Cache');
   const generatorHeader = headers.get('x-generator');
-  if (generatorHeader) add(generatorHeader.split(/\s+/)[0], 'CMS', /\d+(\.\d+)+/.exec(generatorHeader)?.[0], 'header', `X-Generator: ${generatorHeader}`);
+  if (generatorHeader) add(generatorHeader.split(/\s+/)[0], 'CMS', /(?<!\d)\d+(\.\d+)+/.exec(generatorHeader)?.[0], 'header', `X-Generator: ${generatorHeader}`);
 
   // Cookies
   for (const cookie of cookies) {
@@ -1353,9 +1353,10 @@ function fingerprintTechnologies({ headers, html, cookies, runtimeLibraries, ren
   if (html) {
     const generators = [...html.matchAll(/<meta[^>]+name=["']generator["'][^>]*content=["']([^"']+)["']/gi), ...html.matchAll(/<meta[^>]+content=["']([^"']+)["'][^>]*name=["']generator["']/gi)];
     for (const g of generators) {
-      const content = g[1];
+      const content = g[1].substring(0, 300); // site-controlled; real generator values are short
       const version = /\b(\d+(?:\.\d+)*)\b/.exec(content)?.[1] || null;
-      const name = content.replace(/\s*v?\d+(\.\d+)*\b.*$/, '').trim() || content;
+      const versionStart = content.search(/(?<!\d)\d+\b/);
+      const name = (versionStart === -1 ? content : content.substring(0, versionStart).replace(/v$/, '')).trim() || content;
       add(name, 'CMS / Generator', version, 'html', `meta generator: ${content}`);
     }
 
@@ -1435,7 +1436,7 @@ function decodeHtmlEntities(text) {
   const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', middot: '·', copy: '©', reg: '®', trade: '™', hellip: '…', laquo: '«', raquo: '»' };
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, code) => {
     if (code[0] === '#') {
-      const n = code[1].toLowerCase() === 'x' ? parseInt(code.substring(2), 16) : parseInt(code.substring(1), 10);
+      const n = code[1].toLowerCase() === 'x' ? Number.parseInt(code.substring(2), 16) : Number.parseInt(code.substring(1), 10);
       return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
     }
     return named[code.toLowerCase()] ?? m;
@@ -1857,7 +1858,7 @@ function ipToBigInt(ip) {
     const t = tail ? tail.split(':') : [];
     const groups = ip.includes('::') ? [...h, ...Array(8 - h.length - t.length).fill('0'), ...t] : h;
     if (groups.length !== 8) return null;
-    return { value: groups.reduce((acc, g) => (acc << 16n) + BigInt(parseInt(g || '0', 16)), 0n), bits: 128 };
+    return { value: groups.reduce((acc, g) => (acc << 16n) + BigInt(Number.parseInt(g || '0', 16)), 0n), bits: 128 };
   }
   const parts = ip.split('.').map(Number);
   if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
@@ -1868,7 +1869,7 @@ export function isIpInCidr(ip, cidr) {
   const [range, prefixStr] = cidr.split('/');
   const a = ipToBigInt(ip);
   const b = ipToBigInt(range);
-  const prefix = parseInt(prefixStr, 10);
+  const prefix = Number.parseInt(prefixStr, 10);
   if (!a || !b || a.bits !== b.bits) return false;
   const shift = BigInt(a.bits - prefix);
   return (a.value >> shift) === (b.value >> shift);
@@ -1979,14 +1980,14 @@ function derTime(bytes, node) {
   let y;
   let rest;
   if (node.tag === 0x17) {
-    const yy = parseInt(s.substring(0, 2), 10);
+    const yy = Number.parseInt(s.substring(0, 2), 10);
     y = yy < 50 ? 2000 + yy : 1900 + yy;
     rest = s.substring(2);
   } else {
-    y = parseInt(s.substring(0, 4), 10);
+    y = Number.parseInt(s.substring(0, 4), 10);
     rest = s.substring(4);
   }
-  const [mo, d, h, mi, se] = [0, 2, 4, 6, 8].map((i) => parseInt(rest.substring(i, i + 2) || '0', 10));
+  const [mo, d, h, mi, se] = [0, 2, 4, 6, 8].map((i) => Number.parseInt(rest.substring(i, i + 2) || '0', 10));
   return new Date(Date.UTC(y, mo - 1, d, h, mi, se)).toISOString();
 }
 
@@ -2045,7 +2046,7 @@ export function parseX509(der) {
   } else if (keyOid === '1.2.840.10045.2.1') {
     const curve = algParam && algParam.tag === 0x06 ? CURVE_OIDS[derOid(der, algParam)] : null;
     keyAlgorithm = `EC${curve ? ` (${curve})` : ''}`;
-    keySize = curve ? parseInt(curve.substring(2), 10) : null;
+    keySize = curve ? Number.parseInt(curve.substring(2), 10) : null;
   } else if (keyOid === '1.3.101.112') {
     keyAlgorithm = 'Ed25519';
     keySize = 256;
@@ -2173,7 +2174,7 @@ function detectHiddenElements() {
     if (r.width <= 2 || r.height <= 2) reasons.push(`${Math.round(r.width)}x${Math.round(r.height)}px`);
     if (cs.display === 'none') reasons.push('display:none');
     if (cs.visibility === 'hidden') reasons.push('visibility:hidden');
-    if (parseFloat(cs.opacity) === 0) reasons.push('opacity:0');
+    if (Number.parseFloat(cs.opacity) === 0) reasons.push('opacity:0');
     if (r.right < 0 || r.bottom < 0 || r.left > vw + 100 || r.top > vh + 100) reasons.push('off-screen');
     let p = el.parentElement;
     for (let i = 0; p && i < 6; i++, p = p.parentElement) {
@@ -2317,7 +2318,7 @@ async function renderPage(puppeteer, env, url, targetDomain, holder) {
       const meta = {
         status: res.status(),
         mimeType: (headers['content-type'] || '').split(';')[0].trim() || null,
-        size: parseInt(headers['content-length'] || '', 10) || null,
+        size: Number.parseInt(headers['content-length'] || '', 10) || null,
         remoteIp,
         fromCache: (() => { try { return res.fromCache(); } catch { return false; } })()
       };
@@ -2567,7 +2568,7 @@ async function detectCmsVersion(name, { techVersion, techEvidence, assetUrls, ht
   return fromGenerator || { version: techVersion || null, source: techVersion ? 'detected with technology fingerprint' : null, disclosed: false };
 }
 
-const versionMajor = (v) => parseInt(String(v || '').split('.')[0], 10);
+const versionMajor = (v) => Number.parseInt(String(v || '').split('.')[0], 10);
 
 /**
  * Support status for a CMS version.
@@ -2619,7 +2620,7 @@ async function checkCmsSupport(name, version, hosted) {
     if (name === 'Joomla') {
       const major = versionMajor(version);
       const data = await cachedJsonOrText('joomla-latest', 'https://downloads.joomla.org/api/v1/latest/cms');
-      const branches = (data.branches || []).map((b) => ({ major: parseInt(/(\d+)/.exec(b.branch)?.[1] || '0', 10), version: b.version })).filter((b) => b.major);
+      const branches = (data.branches || []).map((b) => ({ major: Number.parseInt(/(\d+)/.exec(b.branch)?.[1] || '0', 10), version: b.version })).filter((b) => b.major);
       const majors = [...new Set(branches.map((b) => b.major))].sort((a, b) => b - a);
       const supportedMajors = majors.slice(0, 2); // Joomla supports the current and the previous major
       const latest = branches.find((b) => b.major === majors[0])?.version || null;
@@ -2767,7 +2768,7 @@ function keywordMatches(texts, extraTexts = []) {
       if (!m) continue;
       const hit = hits.get(name) || { evidence: [], version: null };
       // Plain-text evidence: keep comment text (credit lines live there), drop markup and any stray angle brackets
-      const snippet = m[0].replace(/^<meta[^>]*content=["']/i, '').replace(/<!--|--!?>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 80);
+      const snippet = stripTags(m[0].replace(/^<meta[^>]*content=["']/i, '').replace(/<!--|--!?>/g, ' ')).replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 80);
       if (!hit.evidence.some((e) => e.startsWith(label))) hit.evidence.push(`${label}: "${snippet}"`);
       if (!hit.version && m[1]) hit.version = m[1];
       hits.set(name, hit);
@@ -3236,6 +3237,22 @@ function removeScriptAndStyle(markup) {
 }
 
 /**
+ * Replaces every tag with a space, like .replace(/<[^>]*>/g, ' ') but in linear time. The regex rescans
+ * the rest of the page for each unclosed "<", so a page full of them could use up the Worker's CPU time.
+ */
+function stripTags(markup) {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const open = markup.indexOf('<', pos);
+    const close = open === -1 ? -1 : markup.indexOf('>', open);
+    if (close === -1) return out + markup.substring(pos);
+    out += `${markup.substring(pos, open)} `;
+    pos = close + 1;
+  }
+}
+
+/**
  * Decide whether a response is a bot-protection / WAF page rather than the real site.
  */
 export function detectBotBlock({ status, headers, html, title }) {
@@ -3247,7 +3264,7 @@ export function detectBotBlock({ status, headers, html, title }) {
     const headerHit = sig.header && sig.header.exec(hdr);
     if (sig.requireBody ? bodyHit : (bodyHit || (headerHit && status >= 400))) {
       const evidence = [];
-      if (bodyHit) evidence.push(`page content: "${bodyHit[0].replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 90)}"`);
+      if (bodyHit) evidence.push(`page content: "${stripTags(bodyHit[0]).replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 90)}"`);
       if (headerHit) evidence.push(`header ${headerHit[0].trim().substring(0, 80)}`);
       if (status) evidence.push(`HTTP ${status}`);
       // A "block" page that asks the visitor to solve a CAPTCHA is really a challenge
@@ -3258,8 +3275,7 @@ export function detectBotBlock({ status, headers, html, title }) {
   // Generic: an error status with a tiny page that talks about being blocked
   // Visible text for the heuristic below (never rendered as HTML). End tags may carry whitespace or junk
   // ("</script >"), and stray angle brackets from malformed markup are dropped too.
-  const visible = removeScriptAndStyle(html || '')
-    .replace(/<[^>]*>/g, ' ')
+  const visible = stripTags(removeScriptAndStyle(html || ''))
     .replace(/[<>]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -3366,7 +3382,7 @@ function buildFindings(report) {
   }
   const server = report.http.headers?.server || '';
   const poweredBy = report.http.headers?.['x-powered-by'];
-  if (/\d+\.\d+/.test(server)) add('low', 'Information disclosure', 'Server header discloses version', `Server: ${server}`);
+  if (/\d\.\d/.test(server)) add('low', 'Information disclosure', 'Server header discloses version', `Server: ${server}`);
   if (poweredBy) add('low', 'Information disclosure', 'X-Powered-By header discloses technology', `X-Powered-By: ${poweredBy}`);
   if (report.http.headers?.['x-aspnet-version']) add('low', 'Information disclosure', 'X-AspNet-Version header present', report.http.headers['x-aspnet-version']);
 
@@ -3629,7 +3645,7 @@ export async function runUrlScan(rawTarget, options = {}) {
   const blocklistsLoaded = options.domainBlocklists === false ? null : loadBlocklists();
 
   // Phase 2: everything that talks to the target, in parallel
-  const tlsPort = target.protocol === 'https:' && target.port ? parseInt(target.port, 10) : 443;
+  const tlsPort = target.protocol === 'https:' && target.port ? Number.parseInt(target.port, 10) : 443;
   const wantScreenshot = options.screenshot !== false;
 
   const behindCloudflare = resolvedIps.some(isCloudflareIp);
@@ -3746,7 +3762,7 @@ export async function runUrlScan(rawTarget, options = {}) {
     ...(screenshot.success ? screenshot._requests || [] : []).map((req) => ({ host: safeHost(req.url), role: 'resource' })),
     ...offDomain.domains.flatMap((d) => [d.domain, ...(d.hosts || [])].map((host) => ({ host, role: 'resource' })))
   ].filter((h) => h.host);
-  const blocklists = blocklistsLoaded
+  const blocklists = blocklistsLoaded !== null
     ? await checkDomainBlocklists(blocklistsLoaded, blocklistHosts).catch((err) => ({ checked: false, matches: [], lists: [], error: err.message }))
     : { checked: false, matches: [], lists: [], error: 'Blocklist check disabled' };
 

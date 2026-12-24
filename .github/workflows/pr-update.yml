@@ -15,17 +15,16 @@ on:
     # Fallback: run every 10 minutes to catch any missed updates
     - cron: '*/10 * * * *'
 
-permissions:
-  contents: read
-  pull-requests: write
-  issues: write
-  actions: read
-  checks: read
-
 jobs:
   update-pr-status:
     name: Update PR Status
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: read
+      checks: read
     if: github.event_name == 'pull_request' || github.event_name == 'pull_request_review' || github.event_name == 'workflow_run' || github.event_name == 'schedule'
     
     steps:
@@ -249,6 +248,7 @@ jobs:
     name: Check Deployment Health
     runs-on: ubuntu-latest
     needs: update-pr-status
+    permissions: {}
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_run'
     
     steps:

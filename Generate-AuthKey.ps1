@@ -112,9 +112,9 @@ namespace Albatross.Generated
         public const string BuildId = "$buildGuid";
         
         /// <summary>
-        /// Build environment
+        /// Build environment (readonly rather than const, so comparisons with it aren't constant expressions)
         /// </summary>
-        public const string Environment = "$Environment";
+        public static readonly string Environment = "$Environment";
         
         /// <summary>
         /// Worker URL for this environment

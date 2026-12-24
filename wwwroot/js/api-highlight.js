@@ -6,7 +6,8 @@
         // Reset any previous highlighting before applying it again
         codeBlock.removeAttribute('data-highlighted');
         codeBlock.className = 'language-json';
-        codeBlock.textContent = codeBlock.textContent;
+        const json = codeBlock.textContent;
+        codeBlock.replaceChildren(json);
         hljs.highlightElement(codeBlock);
     }
 

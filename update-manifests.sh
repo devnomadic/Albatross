@@ -12,7 +12,7 @@ cp ./wwwroot/ip-manifests/*.json ./manifest-backup/ 2>/dev/null || true
 
 # Fetch AWS IP ranges
 echo "📡 Downloading AWS IP ranges..."
-curl -sSL "https://ip-ranges.amazonaws.com/ip-ranges.json" -o ./wwwroot/ip-manifests/aws.json
+curl --proto '=https' -sSL "https://ip-ranges.amazonaws.com/ip-ranges.json" -o ./wwwroot/ip-manifests/aws.json
 if [ $? -eq 0 ]; then
     echo "✅ AWS manifest updated successfully"
     # Show some basic info about the file
@@ -24,7 +24,7 @@ fi
 
 # Fetch GCP IP ranges
 echo "📡 Downloading GCP IP ranges..."
-curl -sSL "https://www.gstatic.com/ipranges/cloud.json" -o ./wwwroot/ip-manifests/gcp.json
+curl --proto '=https' -sSL "https://www.gstatic.com/ipranges/cloud.json" -o ./wwwroot/ip-manifests/gcp.json
 if [ $? -eq 0 ]; then
     echo "✅ GCP manifest updated successfully"
     # Show some basic info about the file
@@ -36,7 +36,7 @@ fi
 
 # Fetch Oracle IP ranges
 echo "📡 Downloading Oracle IP ranges..."
-curl -sSL "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json" -o ./wwwroot/ip-manifests/oracle.json
+curl --proto '=https' -sSL "https://docs.oracle.com/en-us/iaas/tools/public_ip_ranges.json" -o ./wwwroot/ip-manifests/oracle.json
 if [ $? -eq 0 ]; then
     echo "✅ Oracle manifest updated successfully"
     # Show some basic info about the file
@@ -50,11 +50,11 @@ fi
 echo "📡 Downloading Azure IP ranges..."
 # Use the Azure REST API to get the latest Service Tags
 # This API provides a reliable way to get the current service tags
-curl -sSL "https://www.microsoft.com/en-us/download/confirmation.aspx?id=56519" > /tmp/azure_page.html 2>/dev/null
+curl --proto '=https' -sSL "https://www.microsoft.com/en-us/download/confirmation.aspx?id=56519" > /tmp/azure_page.html 2>/dev/null
 AZURE_URL=$(grep -o 'https://download.microsoft.com/download/[^"]*ServiceTags[^"]*\.json' /tmp/azure_page.html | head -1)
 
 if [ -n "$AZURE_URL" ]; then
-    curl -sSL "$AZURE_URL" -o ./wwwroot/ip-manifests/azure.json
+    curl --proto '=https' -sSL "$AZURE_URL" -o ./wwwroot/ip-manifests/azure.json
     if [ $? -eq 0 ] && [ -s ./wwwroot/ip-manifests/azure.json ]; then
         # Verify it's actually JSON and not an error page
         if grep -q '"changeNumber"' ./wwwroot/ip-manifests/azure.json; then
@@ -89,7 +89,7 @@ if [ "$SUCCESS" != true ]; then
         
         if [ -n "$DATE" ]; then
             URL="https://download.microsoft.com/download/7/1/D/71D86715-5596-4529-9B13-DA13A5DE5B63/ServiceTags_Public_${DATE}.json"
-            curl -sSL "$URL" -o ./wwwroot/ip-manifests/Azure.json 2>/dev/null
+            curl --proto '=https' -sSL "$URL" -o ./wwwroot/ip-manifests/Azure.json 2>/dev/null
             if [ $? -eq 0 ] && [ -s ./wwwroot/ip-manifests/Azure.json ]; then
                 # Verify it's actually JSON and not an error page
                 if grep -q '"changeNumber"' ./wwwroot/ip-manifests/Azure.json; then

@@ -34,6 +34,8 @@ jobs:
   build-and-deploy:
     name: Build and Deploy Albatross to Production
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     
     outputs:
       spa-url: ${{ steps.spa-deploy.outputs.url }}
@@ -58,7 +60,7 @@ jobs:
         cache: 'npm'
         
     - name: Install npm dependencies
-      run: npm ci
+      run: npm ci --ignore-scripts
       
     - name: Generate Version
       id: version
@@ -157,7 +159,7 @@ jobs:
         # Create a release package
         mkdir -p release
         cp -r ./dist/wwwroot release/spa
-        cp cloudflare-worker.js release/
+        # Never copy cloudflare-worker.js here: it contains the real API keys and artifacts are public
         cp -r Generated release/
         
         # Create version info
@@ -195,14 +197,15 @@ jobs:
     - name: Create Release
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
       run: |
         # Create tag and release using gh CLI
         TAG_NAME="v${{ needs.build-and-deploy.outputs.version }}"
         RELEASE_NAME="${{ needs.build-and-deploy.outputs.build-timestamp }} (${{ needs.build-and-deploy.outputs.build-id }})"
         DEPLOY_TIME=$(date -u)
         
-        # Safely sanitize commit message to prevent injection
-        SAFE_COMMIT_MESSAGE="$( printf '%s' '${{ github.event.head_commit.message }}' | head -c 500 | tr -d '\0\r' | sed 's/[`$"\\]/\\&/g' )"
+        # The commit message arrives as an environment variable, so the shell never runs its contents
+        SAFE_COMMIT_MESSAGE="$(printf '%s' "$COMMIT_MESSAGE" | head -c 500 | tr -d '\0\r')"
         
         # Create release body
         cat > release_body.md << EOF

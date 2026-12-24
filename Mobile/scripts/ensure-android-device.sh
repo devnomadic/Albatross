@@ -10,7 +10,7 @@ AVD="${1:-AlbatrossPhone}"
 
 "$ADB" start-server >/dev/null 2>&1
 
-if "$ADB" devices | tail -n +2 | grep -qw "device$"; then
+if "$ADB" devices | tail -n +2 | grep -qw 'device$'; then
   echo "Android device already connected: $("$ADB" devices | tail -n +2 | grep -w 'device$' | cut -f1 | tr '\n' ' ')"
   exit 0
 fi
@@ -21,7 +21,7 @@ nohup "$SDK/emulator/emulator" -avd "$AVD" -no-snapshot-save >/dev/null 2>&1 &
 
 "$ADB" wait-for-device
 for _ in $(seq 1 120); do
-  if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+  if [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then
     echo "Emulator ready."
     exit 0
   fi
