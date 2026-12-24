@@ -49,7 +49,7 @@
 // Raw TCP sockets (TLS version probing) and Browser Rendering (URL screenshots)
 import { connect } from 'cloudflare:sockets';
 import puppeteer from '@cloudflare/puppeteer';
-import { extractScanTarget, runUrlScan } from './worker/url-scanner.js';
+import { extractScanTarget, runUrlScan, parseAiJson, AI_MAX_TOKENS } from './worker/url-scanner.js';
 
 // Import build-time generated constants (will be injected during build)
 // __BUILD_CONSTANTS_INJECTION_POINT__
@@ -69,8 +69,9 @@ const ALLOWED_AI_MODELS = [
   "@cf/openai/gpt-oss-20b",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/meta/llama-4-scout-17b-16e-instruct",
-  "@cf/moonshotai/kimi-k2.6",
-  "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b"
+  "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/zai-org/glm-4.7-flash",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct"
 ];
 
 // Authentication key - this will be replaced with generated key during build
@@ -235,35 +236,17 @@ Focus on actionable insights based on the abuse score, report count, network inf
           content: prompt
         }
       ],
-      max_tokens: 900, // Increased to accommodate asnReputation + intelligenceGuess fields without truncating JSON
+      max_tokens: AI_MAX_TOKENS,
       temperature: 0.3, // Lower temperature for more consistent, factual responses
     });
 
     console.log('AI response received:', response);
 
-    // Parse the AI response
-    // Different model families use different response shapes:
-    // - Llama-style models return { response: "<text>" }
-    // - OpenAI-compatible models (e.g. gpt-oss-*) return { choices: [{ message: { content: "<text>" } }] }
-    const aiText = response?.response ?? response?.choices?.[0]?.message?.content ?? null;
-
     let analysis = null;
-    if (aiText) {
+    const aiOutput = response?.response ?? response?.choices?.[0]?.message?.content;
+    if (aiOutput) {
       try {
-        // The extracted text contains the AI's raw output
-        const trimmedText = aiText.trim();
-        
-        // Try to extract JSON from the response (handle cases where AI might add extra text)
-        let jsonText = trimmedText;
-        if (trimmedText.includes('{')) {
-          const startIdx = trimmedText.indexOf('{');
-          const endIdx = trimmedText.lastIndexOf('}');
-          if (startIdx >= 0 && endIdx > startIdx) {
-            jsonText = trimmedText.substring(startIdx, endIdx + 1);
-          }
-        }
-        
-        analysis = JSON.parse(jsonText);
+        analysis = parseAiJson(aiOutput);
         console.log('AI analysis parsed successfully:', analysis);
       } catch (parseError) {
         console.error('Error parsing AI response:', parseError);

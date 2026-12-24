@@ -3524,6 +3524,21 @@ function scoreFindings(findings) {
 // Optional AI assessment
 // ---------------------------------------------------------------------------
 
+// Reasoning models (gpt-oss, gemma) spend part of this on thinking before they answer; when it is too low the
+// answer comes back empty or cut off. Only the tokens actually generated are billed.
+export const AI_MAX_TOKENS = 4096;
+
+/**
+ * Read the JSON object a model was asked for. Some models return it already parsed, others as text that may
+ * have extra words around it. Throws when there is no valid JSON.
+ */
+export function parseAiJson(output) {
+  if (typeof output === 'object') return output;
+  const start = output.indexOf('{');
+  const end = output.lastIndexOf('}');
+  return JSON.parse(start >= 0 && end > start ? output.substring(start, end + 1) : output);
+}
+
 async function runAiAssessment(env, model, report) {
   if (!env?.AI) return { success: false, error: 'AI service not available', analysis: null };
   const compact = {
@@ -3569,15 +3584,12 @@ ${JSON.stringify(compact)}`;
         { role: 'system', content: 'You are a cybersecurity expert. Respond only with valid JSON, no markdown formatting or code blocks.' },
         { role: 'user', content: prompt }
       ],
-      max_tokens: 900,
+      max_tokens: AI_MAX_TOKENS,
       temperature: 0.2
     });
     const text = response?.response ?? response?.choices?.[0]?.message?.content ?? null;
     if (!text) return { success: false, error: 'AI response was empty', analysis: null, model };
-    const raw = typeof text === 'string' ? text : JSON.stringify(text);
-    const start = raw.indexOf('{');
-    const end = raw.lastIndexOf('}');
-    const analysis = JSON.parse(start >= 0 && end > start ? raw.substring(start, end + 1) : raw);
+    const analysis = parseAiJson(text);
     return { success: true, error: null, analysis, model, timestamp: new Date().toISOString() };
   } catch (error) {
     return { success: false, error: `AI assessment failed: ${error.message}`, analysis: null, model };
