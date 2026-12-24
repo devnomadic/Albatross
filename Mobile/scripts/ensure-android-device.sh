@@ -10,8 +10,9 @@ AVD="${1:-AlbatrossPhone}"
 
 "$ADB" start-server >/dev/null 2>&1
 
-if "$ADB" devices | tail -n +2 | grep -qw 'device$'; then
-  echo "Android device already connected: $("$ADB" devices | tail -n +2 | grep -w 'device$' | cut -f1 | tr '\n' ' ')"
+CONNECTED="$("$ADB" devices | awk 'NR > 1 && $2 == "device" { printf "%s ", $1 }')"
+if [[ -n "$CONNECTED" ]]; then
+  echo "Android device already connected: $CONNECTED"
   exit 0
 fi
 

@@ -23,11 +23,11 @@ public partial class HistoryPage : ContentPage
         Refresh();
     }
 
-    private void Refresh() => List.ItemsSource = _history.GetEntries();
+    private void Refresh() => List.ItemsSource = ScanHistory.GetEntries();
 
     private async void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (e.CurrentSelection.FirstOrDefault() is not HistoryEntry entry) return;
+        if (e.CurrentSelection is not [HistoryEntry entry, ..]) return;
         List.SelectedItem = null;
 
         var result = await _history.LoadAsync(entry);
@@ -51,7 +51,7 @@ public partial class HistoryPage : ContentPage
 
     private async void OnClearClicked(object? sender, EventArgs e)
     {
-        if (_history.GetEntries().Count == 0) return;
+        if (ScanHistory.GetEntries().Count == 0) return;
         if (await DisplayAlertAsync("Clear history?", "This deletes all saved scan reports from this device.", "Clear", "Cancel"))
         {
             _history.Clear();

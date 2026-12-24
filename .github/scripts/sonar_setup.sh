@@ -11,11 +11,13 @@ GATE="CI"
 CONDITIONS="${SONAR_GATE_CONDITIONS:-security_rating:GT:1 reliability_rating:GT:3}"
 
 echo "Waiting for SonarQube at $HOST ..."
+STATUS=""
 for _ in $(seq 1 90); do
-  if curl -fsS "$HOST/api/system/status" 2>/dev/null | grep -q '"status":"UP"'; then break; fi
+  STATUS="$(curl -fsS "$HOST/api/system/status" 2>/dev/null || true)"
+  [[ "$STATUS" == *'"status":"UP"'* ]] && break
   sleep 5
 done
-curl -fsS "$HOST/api/system/status" | grep -q '"status":"UP"' || { echo "::error::SonarQube did not start"; exit 1; }
+[[ "$STATUS" == *'"status":"UP"'* ]] || { echo "::error::SonarQube did not start"; exit 1; }
 
 PASS="Ci#$(openssl rand -hex 12)Aa1"
 echo "::add-mask::$PASS"

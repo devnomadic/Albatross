@@ -84,7 +84,7 @@ while true; do
     echo "8. Setup GitHub secrets template"
     echo "9. Exit"
     echo ""
-    read -p "Enter your choice (1-9): " choice
+    read -r -p "Enter your choice (1-9): " choice
 
     case $choice in
         1)
@@ -197,7 +197,7 @@ while true; do
             
             # Check GitHub workflows
             if [[ -d ".github/workflows" ]]; then
-                WORKFLOW_COUNT=$(ls .github/workflows/*.yml 2>/dev/null | wc -l)
+                WORKFLOW_COUNT=$(find .github/workflows -maxdepth 1 -name '*.yml' | wc -l)
                 print_status "Found $WORKFLOW_COUNT GitHub workflow(s)"
             else
                 print_warning "No GitHub workflows found"
@@ -235,6 +235,6 @@ while true; do
     esac
     
     echo ""
-    read -p "Press Enter to continue..."
+    read -r -p "Press Enter to continue..."
     echo ""
 done

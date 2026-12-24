@@ -13,7 +13,7 @@ namespace Albatross.Tests
     {
         #region Helper Methods (copied from Home.razor for testing)
         
-        private bool IsIpInRange(IPAddress ip, string cidrRange)
+        private static bool IsIpInRange(IPAddress ip, string cidrRange)
         {
             try
             {

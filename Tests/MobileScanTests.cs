@@ -54,8 +54,11 @@ public class QrPayloadTests
 
 public class ScanReportTests
 {
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly string[] ExpectedSeverities = ["critical", "low", "info"];
+
     private static UrlScanResponse Parse(string json) =>
-        JsonSerializer.Deserialize<UrlScanResponse>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        JsonSerializer.Deserialize<UrlScanResponse>(json, JsonOptions)!;
 
     [Fact]
     public void Report_MapsVerdictFindingsAndRedirect()
@@ -85,7 +88,7 @@ public class ScanReportTests
         Assert.Equal("20", report.ScoreText);
         Assert.True(report.LandsElsewhere);
         Assert.Equal("2 redirects · goes to another domain", report.RedirectText);
-        Assert.Equal(new[] { "critical", "low", "info" }, report.Findings.Select(f => f.Severity));
+        Assert.Equal(ExpectedSeverities, report.Findings.Select(f => f.Severity));
         Assert.Equal("1 critical · 1 low · 1 info", report.FindingCountsText);
         Assert.Contains(report.Facts, f => f.Label == "Domain age" && f.Value == "Registered 3 days ago" && f.Warning);
         Assert.Equal("QUJD", report.ScreenshotBase64);

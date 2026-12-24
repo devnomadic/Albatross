@@ -453,7 +453,7 @@ namespace Albatross.Services
         /// Gets the current UTC timestamp in YYYYMMDDHHMM format
         /// </summary>
         /// <returns>Timestamp string</returns>
-        private string GetTimestamp()
+        private static string GetTimestamp()
         {
             return DateTime.UtcNow.ToString("yyyyMMddHHmm");
         }
