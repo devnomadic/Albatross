@@ -708,6 +708,11 @@ html[data-theme="dark"] .cloud-logos .logo-aws {
     padding: 2px 3px;
 }
 
+/* The GitHub mark is a single dark colour on a transparent background, so show it in white in dark mode */
+html[data-theme="dark"] .cloud-logos .logo-github {
+    filter: invert(1);
+}
+
 /* Wide screen display optimizations */
 @media (min-width: 1200px) {
     .content {

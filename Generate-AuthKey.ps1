@@ -32,6 +32,9 @@ try {
     
     # Determine worker URL based on environment
     $workerUrl = switch ($Environment.ToLower()) {
+        # Local debugging: every build gets a new random key, which the deployed workers don't know,
+        # so use the preview API hostname, which doesn't check it
+        "local" { "https://albatross-apipreview.devnomadic.com/" }
         "preview" { "https://abuseipdb-preview.devnomadic.workers.dev/" }
         "development" { "https://abuseipdb-preview.devnomadic.workers.dev/" }
         "dev" { "https://abuseipdb-preview.devnomadic.workers.dev/" }

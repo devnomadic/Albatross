@@ -22,9 +22,10 @@
       <!-- Create Generated directory if it doesn't exist -->
     <MakeDir Directories="$(MSBuildProjectDirectory)/Generated" Condition="!Exists('$(MSBuildProjectDirectory)/Generated')" />
     
-    <!-- Determine environment parameter from environment variable or default to production -->
+    <!-- Determine environment parameter from environment variable, or default to local for debug builds and production otherwise -->
     <PropertyGroup>
       <AlbatrossEnvironment Condition="'$(AlbatrossEnvironment)' == ''">$(ALBATROSS_ENVIRONMENT)</AlbatrossEnvironment>
+      <AlbatrossEnvironment Condition="'$(AlbatrossEnvironment)' == '' AND '$(Configuration)' == 'Debug'">local</AlbatrossEnvironment>
       <AlbatrossEnvironment Condition="'$(AlbatrossEnvironment)' == ''">production</AlbatrossEnvironment>
     </PropertyGroup>
     
