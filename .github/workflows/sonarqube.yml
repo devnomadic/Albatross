@@ -128,8 +128,9 @@ jobs:
           -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover \
              DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.IncludeTestAssembly=true
 
+    # Only runs when every step above passed. A cancelled or failed run would upload a scan with
+    # no test coverage, which fails the quality gate on the pull request
     - name: End SonarQube analysis
-      if: always()
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       run: dotnet sonarscanner end /d:sonar.token="${SONAR_TOKEN}"
