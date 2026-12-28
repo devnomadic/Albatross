@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using Albatross.Services;
 using Xunit;
 
 namespace Albatross.Tests
@@ -11,65 +12,7 @@ namespace Albatross.Tests
     /// </summary>
     public class IpRangeTests
     {
-        #region Helper Methods (copied from Home.razor for testing)
-        
-        private static bool IsIpInRange(IPAddress ip, string cidrRange)
-        {
-            try
-            {
-                // Split CIDR range into IP and prefix length
-                string[] parts = cidrRange.Split('/');
-                if (parts.Length != 2)
-                    return false;
-
-                IPAddress networkAddress = IPAddress.Parse(parts[0]);
-                int prefixLength = int.Parse(parts[1]);
-
-                // Convert IP addresses to bytes for comparison
-                byte[] ipBytes = ip.GetAddressBytes();
-                byte[] networkBytes = networkAddress.GetAddressBytes();
-
-                // Check if both IPs are the same version (IPv4 = 4 bytes, IPv6 = 16 bytes)
-                if (ipBytes.Length != networkBytes.Length)
-                    return false;
-
-                // Validate prefix length based on IP version
-                int maxPrefixLength = ipBytes.Length * 8; // 32 for IPv4, 128 for IPv6
-                if (prefixLength < 0 || prefixLength > maxPrefixLength)
-                    return false;
-
-                // Calculate the number of full bytes and remaining bits to compare
-                int numBytes = prefixLength / 8;
-                int remainingBits = prefixLength % 8;
-
-                // Compare full bytes
-                for (int i = 0; i < numBytes && i < ipBytes.Length; i++)
-                {
-                    if (ipBytes[i] != networkBytes[i])
-                        return false;
-                }
-
-                // Compare remaining bits in the next byte (if any)
-                if (remainingBits > 0 && numBytes < ipBytes.Length)
-                {
-                    // Create a mask for the remaining bits
-                    // For example, if remainingBits = 5, mask = 11111000 = 0xF8
-                    int mask = (0xFF << (8 - remainingBits)) & 0xFF;
-                    
-                    if ((ipBytes[numBytes] & mask) != (networkBytes[numBytes] & mask))
-                        return false;
-                }
-
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error in IsIpInRange for CIDR '{cidrRange}': {ex.Message}");
-                return false;
-            }
-        }
-        
-        #endregion
+        private static bool IsIpInRange(IPAddress ip, string cidrRange) => IpRange.Contains(ip, cidrRange);
 
         #region IPv4 Tests
 
@@ -562,6 +505,22 @@ namespace Albatross.Tests
 
             // Assert
             Assert.Equal(expected, result);
+        }
+
+        // First and last addresses of ranges that do not end on a whole byte, and their neighbours
+        [Theory]
+        [InlineData("3.5.140.0", "3.5.140.0/22", true)]
+        [InlineData("3.5.143.255", "3.5.140.0/22", true)]
+        [InlineData("3.5.139.255", "3.5.140.0/22", false)]
+        [InlineData("3.5.144.0", "3.5.140.0/22", false)]
+        [InlineData("13.95.255.255", "13.64.0.0/11", true)]
+        [InlineData("13.96.0.0", "13.64.0.0/11", false)]
+        [InlineData("2603:1030:101:ffff::1", "2603:1030:100::/47", true)]
+        [InlineData("2603:1030:102::1", "2603:1030:100::/47", false)]
+        [InlineData("1.2.3.4", "0.0.0.0/0", true)]
+        public void PartialByteRange_Edges(string ipStr, string cidr, bool expected)
+        {
+            Assert.Equal(expected, IsIpInRange(IPAddress.Parse(ipStr), cidr));
         }
 
         #endregion

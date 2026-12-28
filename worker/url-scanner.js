@@ -207,18 +207,41 @@ export function isPublicIp(ip) {
     return true;
   }
 
-  if (addr.includes(':')) {
-    if (addr === '::' || addr === '::1') return false;
-    if (/^::ffff:/.test(addr)) return isPublicIp(addr.substring(7));
-    if (/^fe[89ab]/.test(addr)) return false; // link-local fe80::/10
-    if (/^f[cd]/.test(addr)) return false; // unique local fc00::/7
-    if (/^ff/.test(addr)) return false; // multicast
-    if (/^2001:0?db8:/.test(addr)) return false; // documentation
-    if (/^64:ff9b:/.test(addr)) return false; // NAT64
-    return true;
-  }
+  const groups = parseIpv6(addr);
+  if (!groups) return false;
 
-  return false;
+  // IPv4 address written as IPv6 (::ffff:127.0.0.1, which URL parsing turns into ::ffff:7f00:1)
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) return isPublicIp(embeddedIpv4(groups, 6));
+  // Only 2000::/3 is public. This leaves out loopback, link-local, unique local, multicast and NAT64
+  if ((groups[0] & 0xe000) !== 0x2000) return false;
+  if (groups[0] === 0x2001 && groups[1] === 0xdb8) return false; // documentation
+  if (groups[0] === 0x2002) return isPublicIp(embeddedIpv4(groups, 1)); // 6to4 carries an IPv4 address
+  return true;
+}
+
+/** The IPv4 address held in two of the groups returned by parseIpv6 */
+function embeddedIpv4(groups, index) {
+  return [groups[index], groups[index + 1]].flatMap((g) => [g >> 8, g & 0xff]).join('.');
+}
+
+/**
+ * Splits an IPv6 address into its eight 16-bit groups, or returns null when it is not valid.
+ */
+function parseIpv6(ip) {
+  // A trailing IPv4 part (::ffff:1.2.3.4) becomes two hex groups
+  const text = ip.toLowerCase().replace(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/, (match, ...parts) => {
+    const [a, b, c, d] = parts.slice(0, 4).map(Number);
+    return Math.max(a, b, c, d) > 255 ? match : `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  });
+
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const [head, tail] = halves.map((half) => (half ? half.split(':') : []));
+  const missing = 8 - head.length - (tail?.length ?? 0);
+  if (tail ? missing < 1 : missing !== 0) return null;
+
+  const groups = [...head, ...new Array(missing).fill('0'), ...(tail ?? [])];
+  return groups.every((g) => /^[0-9a-f]{1,4}$/.test(g)) ? groups.map((g) => Number.parseInt(g, 16)) : null;
 }
 
 /**
@@ -1935,12 +1958,9 @@ const CLOUDFLARE_RANGES = [
 
 function ipToBigInt(ip) {
   if (ip.includes(':')) {
-    const [head, tail = ''] = ip.toLowerCase().split('::');
-    const h = head ? head.split(':') : [];
-    const t = tail ? tail.split(':') : [];
-    const groups = ip.includes('::') ? [...h, ...Array(8 - h.length - t.length).fill('0'), ...t] : h;
-    if (groups.length !== 8) return null;
-    return { value: groups.reduce((acc, g) => (acc << 16n) + BigInt(Number.parseInt(g || '0', 16)), 0n), bits: 128 };
+    const groups = parseIpv6(ip);
+    if (!groups) return null;
+    return { value: groups.reduce((acc, g) => (acc << 16n) + BigInt(g), 0n), bits: 128 };
   }
   const parts = ip.split('.').map(Number);
   if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;

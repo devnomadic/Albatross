@@ -1282,8 +1282,8 @@ function isIPv4InRange(ip, rangeIp, prefixLength) {
   const ipNum = ipv4ToNumber(ip);
   const rangeNum = ipv4ToNumber(rangeIp);
   
-  // Create subnet mask
-  const mask = (0xFFFFFFFF << (32 - prefixLength)) >>> 0;
+  // Create subnet mask. JavaScript ignores a shift by 32, so /0 needs its own case
+  const mask = prefixLength === 0 ? 0 : (0xFFFFFFFF << (32 - prefixLength)) >>> 0;
   
   // Compare network portions
   return (ipNum & mask) === (rangeNum & mask);

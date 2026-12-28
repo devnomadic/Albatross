@@ -1875,7 +1875,7 @@
                     {
                         foreach (var prefix in value.properties.addressPrefixes)
                         {
-                            if (IsIpInRange(enteredIp, prefix) && !string.IsNullOrEmpty(value.name))
+                            if (IpRange.Contains(enteredIp, prefix) && !string.IsNullOrEmpty(value.name))
                             {
                                 var match = new CloudMatch
                                 {
@@ -1915,7 +1915,7 @@
                 {
                     if (!string.IsNullOrEmpty(prefix.ip_prefix) && !string.IsNullOrEmpty(prefix.service))
                     {
-                        if (IsIpInRange(enteredIp, prefix.ip_prefix))
+                        if (IpRange.Contains(enteredIp, prefix.ip_prefix))
                         {
                             string serviceInfo = $"{prefix.service} ({prefix.region})";
                             var match = new CloudMatch
@@ -1940,7 +1940,7 @@
                 {
                     if (!string.IsNullOrEmpty(prefix.ipv6_prefix) && !string.IsNullOrEmpty(prefix.service))
                     {
-                        if (IsIpInRange(enteredIp, prefix.ipv6_prefix))
+                        if (IpRange.Contains(enteredIp, prefix.ipv6_prefix))
                         {
                             string serviceInfo = $"{prefix.service} ({prefix.region})";
                             var match = new CloudMatch
@@ -1979,7 +1979,7 @@
                     string? ipRange = prefix.ipv4Prefix ?? prefix.ipv6Prefix;
                     if (!string.IsNullOrEmpty(ipRange) && !string.IsNullOrEmpty(prefix.service))
                     {
-                        if (IsIpInRange(enteredIp, ipRange))
+                        if (IpRange.Contains(enteredIp, ipRange))
                         {
                             string serviceInfo = $"{prefix.service} ({prefix.scope ?? "Global"})";
                             var match = new CloudMatch
@@ -2021,7 +2021,7 @@
                     {
                         if (!string.IsNullOrEmpty(cidrInfo.cidr) && cidrInfo.tags != null && cidrInfo.tags.Any())
                         {
-                            if (IsIpInRange(enteredIp, cidrInfo.cidr))
+                            if (IpRange.Contains(enteredIp, cidrInfo.cidr))
                             {
                                 string serviceInfo = $"{string.Join(", ", cidrInfo.tags)} ({region.region})";
                                 var match = new CloudMatch
@@ -2191,62 +2191,6 @@
             return false;
 
         return true;
-    }
-
-    private bool IsIpInRange(IPAddress ip, string cidrRange)
-    {
-        try
-        {
-            // Split CIDR range into IP and prefix length
-            string[] parts = cidrRange.Split('/');
-            if (parts.Length != 2)
-                return false;
-
-            IPAddress networkAddress = IPAddress.Parse(parts[0]);
-            int prefixLength = int.Parse(parts[1]);
-
-            // Convert IP addresses to bytes for comparison
-            byte[] ipBytes = ip.GetAddressBytes();
-            byte[] networkBytes = networkAddress.GetAddressBytes();
-
-            // Check if both IPs are the same version (IPv4 = 4 bytes, IPv6 = 16 bytes)
-            if (ipBytes.Length != networkBytes.Length)
-                return false;
-
-            // Validate prefix length based on IP version
-            int maxPrefixLength = ipBytes.Length * 8; // 32 for IPv4, 128 for IPv6
-            if (prefixLength < 0 || prefixLength > maxPrefixLength)
-                return false;
-
-            // Calculate the number of full bytes and remaining bits to compare
-            int numBytes = prefixLength / 8;
-            int remainingBits = prefixLength % 8;
-
-            // Compare full bytes
-            for (int i = 0; i < numBytes && i < ipBytes.Length; i++)
-            {
-                if (ipBytes[i] != networkBytes[i])
-                    return false;
-            }
-
-            // Compare remaining bits in the next byte (if any)
-            if (remainingBits > 0 && numBytes < ipBytes.Length)
-            {
-                // Create a mask for the remaining bits
-                // For example, if remainingBits = 5, mask = 11111000 = 0xF8
-                int mask = (0xFF << (8 - remainingBits)) & 0xFF;
-                
-                if ((ipBytes[numBytes] & mask) != (networkBytes[numBytes] & mask))
-                    return false;
-            }
-
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error in IsIpInRange for CIDR '{cidrRange}': {ex.Message}");
-            return false;
-        }
     }
 
     private string GetScoreClass(int score)

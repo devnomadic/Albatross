@@ -89,6 +89,11 @@ jobs:
         echo "🧪 Running unit tests..."
         dotnet test Tests/Albatross.Tests.csproj --configuration Release --logger "console;verbosity=normal" --no-restore
         
+    - name: Run Worker Tests
+      run: |
+        echo "🧪 Running worker tests..."
+        node --test "Tests/worker/*.test.mjs"
+
     # The website and the worker both read these lists. If a download fails, the copy in the repo is used
     - name: Update cloud IP lists
       run: sh ./update-manifests.sh

@@ -178,6 +178,27 @@ jobs:
           echo "No worker file found"
         fi
 
+    - name: Run worker tests
+      id: tests
+      run: |
+        mkdir -p WorkerTestResults
+        node --test \
+          --test-reporter=spec --test-reporter-destination=stdout \
+          --test-reporter=junit --test-reporter-destination=WorkerTestResults/worker.xml \
+          "Tests/worker/*.test.mjs"
+
+    - name: Publish worker test results to the run summary
+      if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+      run: python3 .github/scripts/test_summary.py WorkerTestResults "Worker tests"
+
+    - name: Upload worker test results
+      if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: worker-test-results
+        path: WorkerTestResults/
+        retention-days: 7
+
   preview-build:
     name: Preview Build
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
-"""Writes the unit test results (.trx files) to the GitHub Actions run summary.
+"""Writes test results (.trx files from .NET, JUnit .xml files from Node) to the GitHub Actions run summary.
 
-Usage: test_summary.py [results folder]   (default: TestResults)
+Usage: test_summary.py [results folder] [title]   (default: TestResults "Unit tests")
 """
 import html
 import os
@@ -26,10 +26,28 @@ def load(folder):
             class_name = classes.get(result.get('testId'), 'Unknown').split('.')[-1]
             message = result.findtext('t:Output/t:ErrorInfo/t:Message', '', NS)
             tests.append((class_name, result.get('testName'), result.get('outcome'), message))
+    for path in sorted(Path(folder).rglob('*.xml')):
+        tests += load_junit(ET.parse(path).getroot(), 'Other')
     return tests
 
 
-def build_summary(tests):
+def load_junit(element, group):
+    tests = []
+    for child in element:
+        if child.tag == 'testsuite':
+            tests += load_junit(child, child.get('name'))
+        elif child.tag == 'testcase':
+            failure = child.find('failure')
+            if failure is not None:
+                outcome = 'Failed'
+            else:
+                outcome = 'Skipped' if child.find('skipped') is not None else 'Passed'
+            message = '' if failure is None else failure.get('message') or failure.text or ''
+            tests.append((group, child.get('name'), outcome, message))
+    return tests
+
+
+def build_summary(tests, title):
     groups = defaultdict(list)
     for test in tests:
         groups[test[0]].append(test)
@@ -38,7 +56,7 @@ def build_summary(tests):
     skipped = len(tests) - len(passed) - len(failed)
 
     lines = [
-        '## ' + ('❌ Unit tests failed' if failed else '✅ Unit tests passed'), '',
+        f'## ❌ {title} failed' if failed else f'## ✅ {title} passed', '',
         '| Total | Passed | Failed | Skipped |', '|---:|---:|---:|---:|',
         f'| {len(tests)} | {len(passed)} | {len(failed)} | {skipped} |', '',
     ]
@@ -61,7 +79,8 @@ def build_summary(tests):
 
 def main():
     tests = load(sys.argv[1] if len(sys.argv) > 1 else 'TestResults')
-    summary = build_summary(tests) if tests else '## ⚠️ No unit test results found\n'
+    title = sys.argv[2] if len(sys.argv) > 2 else 'Unit tests'
+    summary = build_summary(tests, title) if tests else f'## ⚠️ {title}: no results found\n'
     target = os.environ.get('GITHUB_STEP_SUMMARY')
     if target:
         with open(target, 'a', encoding='utf-8') as file:

@@ -20,8 +20,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
-  <!-- Compile the real URL scan input helper (no dependency on the Blazor project) -->
+  <!-- Compile the real helpers (no dependency on the Blazor project) -->
   <ItemGroup>
+    <Compile Include="../Services/IpRange.cs" Link="Shared/IpRange.cs" />
     <Compile Include="../Services/UrlScanInput.cs" Link="Shared/UrlScanInput.cs" />
   </ItemGroup>
 
