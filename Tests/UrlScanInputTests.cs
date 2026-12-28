@@ -123,5 +123,18 @@ namespace Albatross.Tests
         {
             Assert.False(UrlScanInput.TryDecode(raw, out _, out _));
         }
+
+        [Theory]
+        [InlineData("!https://example.com/", true, "https://example.com/")]
+        [InlineData("  ! https://example.com/ ", true, "https://example.com/")]
+        [InlineData("!", true, "")]
+        [InlineData("https://example.com/!a", false, "https://example.com/!a")]
+        [InlineData("8.8.8.8;60", false, "8.8.8.8;60")]
+        [InlineData(null, false, "")]
+        public void TryStripQuickPrefix_OnlyMatchesLeadingMark(string? input, bool expectedQuick, string expectedTarget)
+        {
+            Assert.Equal(expectedQuick, UrlScanInput.TryStripQuickPrefix(input, out var target));
+            Assert.Equal(expectedTarget, target);
+        }
     }
 }

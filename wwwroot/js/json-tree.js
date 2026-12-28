@@ -15,13 +15,13 @@
         });
     }
 
-    function valueSpan(value) {
+    function valueSpan(value, strictJson) {
         if (value === null) {
             return '<span class="json-null">null</span>';
         }
         switch (typeof value) {
             case 'string':
-                return '<span class="json-string">"' + escapeHtml(value) + '"</span>';
+                return '<span class="json-string">' + escapeHtml(strictJson ? JSON.stringify(value) : '"' + value + '"') + '</span>';
             case 'number':
                 return '<span class="json-number">' + value + '</span>';
             case 'boolean':
@@ -35,7 +35,16 @@
         return key !== null ? '<span class="json-key">"' + escapeHtml(String(key)) + '"</span><span class="json-colon">: </span>' : '';
     }
 
-    function buildNode(key, value) {
+    // The comma between siblings, so the visible text can be copied as valid JSON
+    function commaSpan() {
+        const comma = document.createElement('span');
+        comma.className = 'json-colon';
+        comma.textContent = ',';
+        return comma;
+    }
+
+    // commas: show the text as strict JSON (escaped strings, commas between entries); needsComma: this node is followed by a sibling
+    function buildNode(key, value, commas, needsComma) {
         const li = document.createElement('li');
         li.className = 'json-tree-node';
 
@@ -77,19 +86,21 @@
                 bracketCloseInline.className = 'json-bracket';
                 bracketCloseInline.textContent = isArray ? ']' : '}';
                 row.appendChild(bracketCloseInline);
+                if (needsComma) row.appendChild(commaSpan());
                 return li;
             }
 
             const childList = document.createElement('ul');
             childList.className = 'json-tree-children';
-            entries.forEach(([k, v]) => {
-                childList.appendChild(buildNode(isArray ? null : k, v));
+            entries.forEach(([k, v], i) => {
+                childList.appendChild(buildNode(isArray ? null : k, v, commas, commas && i < entries.length - 1));
             });
             li.appendChild(childList);
 
             const bracketClose = document.createElement('div');
             bracketClose.className = 'json-bracket json-bracket-close';
             bracketClose.textContent = isArray ? ']' : '}';
+            if (needsComma) bracketClose.appendChild(commaSpan());
             li.appendChild(bracketClose);
 
             row.addEventListener('click', function (e) {
@@ -103,15 +114,16 @@
             row.appendChild(keyEl);
 
             const val = document.createElement('span');
-            val.innerHTML = valueSpan(value);
+            val.innerHTML = valueSpan(value, commas);
             row.appendChild(val);
+            if (needsComma) row.appendChild(commaSpan());
         }
 
         return li;
     }
 
     // Parses jsonString and renders a collapsible tree into the element with id containerId.
-    window.renderJsonTree = function (containerId, jsonString) {
+    window.renderJsonTree = function (containerId, jsonString, commas) {
         const container = document.getElementById(containerId);
         if (!container) return;
 
@@ -127,7 +139,7 @@
         container.innerHTML = '';
         const root = document.createElement('ul');
         root.className = 'json-tree-root';
-        root.appendChild(buildNode(null, data));
+        root.appendChild(buildNode(null, data, !!commas, false));
         container.appendChild(root);
     };
 

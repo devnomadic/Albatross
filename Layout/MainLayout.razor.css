@@ -155,28 +155,12 @@ main {
     }
     
     .footer {
-        flex-direction: column;
         padding: 10px;
         display: flex !important;
         visibility: visible !important;
     }
 
-    .build-number {
-        margin-bottom: 8px;
-        text-align: center;
-        font-size: 0.65rem;
-    }
-    
-    /* Add line break between "Build:" and build number on mobile */
-    .build-label::after {
-        content: "\A";
-        white-space: pre;
-    }
-      .build-label, .build-value {
-        display: block;
-        text-align: center;
-    }
-      /* Mobile style for build link */
+    /* Mobile style for build link */
     .build-number a {
         color: var(--alb-text-muted);
         text-decoration: underline;
@@ -191,10 +175,6 @@ main {
     
     .build-number a:visited {
         color: var(--alb-text-muted);
-    }
-    
-    .build-value {
-        margin-top: 2px;
     }
     
     .cloud-logos {

@@ -172,6 +172,7 @@ html, body {
 
 /* Main content area should grow to fill available space */
 main {
+    min-width: 0; /* let it shrink to the screen instead of being cut off by wide content */
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -565,6 +566,60 @@ pre {
     max-width: 100%;
     box-sizing: border-box;
     overflow-wrap: break-word;
+}
+
+/* Title and button bar above the JSON viewer. Not a .card-header, because those are fixed
+   at 32px high and would cut off the buttons when they wrap on a narrow screen. */
+.json-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    min-height: 32px;
+    padding: 0.125rem 1rem;
+    background-color: var(--alb-card-header-bg);
+    border-bottom: 1px solid var(--alb-border);
+}
+
+.json-card-header h5 {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.1;
+}
+
+.json-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.json-card-actions .json-toggle-btn {
+    margin: 0 !important;
+}
+
+/* Phones: title on its own line, with larger buttons that share the width and wrap */
+@media (max-width: 767px) {
+    .json-card-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+        padding: 0.5rem;
+    }
+
+    .json-card-actions {
+        gap: 0.375rem;
+    }
+
+    .json-card-actions .json-toggle-btn {
+        flex: 1 1 auto !important;
+        height: auto !important;
+        min-height: 36px;
+        padding: 0.25rem 0.5rem !important;
+        white-space: nowrap;
+    }
 }
 
 /* Collapsible JSON tree viewer (IDE-style expand/shrink per node) */
@@ -1022,31 +1077,31 @@ html body div.card div.card-header .btn {
     .footer {
         position: relative !important;
         display: flex !important;
-        flex-direction: column !important;
+        flex-direction: row !important;
+        gap: 10px !important;
         visibility: visible !important;
         opacity: 1 !important;
         padding: 6px !important;
         text-align: center !important;
     }
     
+    /* Just the build number, in the same row as the icons so it can't overlap them */
     .build-number {
-        margin-bottom: 6px !important;
-        font-size: 0.65rem !important;
+        position: static !important;
+        transform: none !important;
+        margin: 0 !important;
+        line-height: 1 !important;
+        white-space: nowrap;
     }
     
-    .build-label::after {
-        content: "\A" !important;
-        white-space: pre !important;
-    }
-    
-    .build-label, .build-value {
-        display: block !important;
-        text-align: center !important;
+    .build-label {
+        display: none !important;
     }
     
     .cloud-logos {
+        flex-grow: 0 !important;
         text-align: center !important;
-        margin-top: 3px !important;
+        margin-top: 0 !important;
         display: flex !important;
         justify-content: center !important;
         align-items: center !important;
@@ -1068,14 +1123,8 @@ html body div.card div.card-header .btn {
         padding: 4px !important;
     }
     
-    .build-number {
-        font-size: 0.6rem !important;
-        margin-bottom: 4px !important;
-    }
-    
     .cloud-logos {
         gap: 6px !important;
-        margin-top: 2px !important;
     }
     
     .footer img {
@@ -1090,14 +1139,8 @@ html body div.card div.card-header .btn {
         padding: 3px !important;
     }
     
-    .build-number {
-        font-size: 0.55rem !important;
-        margin-bottom: 3px !important;
-    }
-    
     .cloud-logos {
         gap: 4px !important;
-        margin-top: 1px !important;
     }
     
     .footer img {

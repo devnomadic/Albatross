@@ -7,7 +7,7 @@
 @using System.Net
 @using System.Diagnostics
 
-@* Styles (css/api-swagger.css, css/api-json.css) and highlight.js are loaded from index.html so the
+@* Styles (css/api-swagger.css, css/api-json.css) and the JSON tree viewer are loaded from index.html so the
    page is styled on first render; their rules are scoped to .api-page / .api-json-page. *@
 @if (isInteractiveMode)
 {
@@ -207,11 +207,18 @@
                     @if (!string.IsNullOrEmpty(jsonOutput))
                     {
                         <div class="response-section">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                            <div class="response-title-bar">
                                 <h3 class="section-title" style="margin: 0;">Response</h3>
-                                <button class="btn btn-sm" style="background-color: #3e3e42; color: #d4d4d4; border: 1px solid #555; padding: 0.25rem 0.75rem; font-size: 0.875rem;" @onclick="@(() => showResponse = !showResponse)">
-                                    @(showResponse ? "Hide" : "Show")
-                                </button>
+                                <div class="response-actions">
+                                    @if (showResponse)
+                                    {
+                                        <button type="button" class="btn btn-sm" @onclick="() => SetAllJsonNodesAsync(true)">▶ Collapse All</button>
+                                        <button type="button" class="btn btn-sm" @onclick="() => SetAllJsonNodesAsync(false)">▼ Expand All</button>
+                                    }
+                                    <button type="button" class="btn btn-sm" @onclick="@(() => showResponse = !showResponse)">
+                                        @(showResponse ? "Hide" : "Show")
+                                    </button>
+                                </div>
                             </div>
                             @if (showResponse)
                             {
@@ -233,7 +240,7 @@
                                     </div>
                                 }
                                 <div class="response-body">
-                                    <pre class="response-code"><code class="language-json" id="json-response">@jsonOutput</code></pre>
+                                    <div class="response-code json-tree-container" id="@JsonTreeId"></div>
                                 </div>
                             }
                         </div>
@@ -286,7 +293,7 @@
 else
 {
     <div class="api-json-page">
-        <pre id="json-container"><code class="language-json">@jsonOutput</code></pre>
+        <div class="json-tree-container" id="@JsonTreeId"></div>
     </div>
 }
 
@@ -309,6 +316,9 @@ else
     private string jsonOutput = string.Empty;
     private string requestUrl = string.Empty;
     private bool showResponse = true;
+
+    private const string JsonTreeId = "apiJsonTree";
+    private string? renderedJson; // the response currently drawn in the JSON tree
 
     protected override async Task OnInitializedAsync()
     {
@@ -423,7 +433,6 @@ else
             isSuccess = false;
             showResponse = true;
             await InvokeAsync(StateHasChanged);
-            await JSRuntime.InvokeVoidAsync("highlightApiResponse");
             return;
         }
 
@@ -477,8 +486,6 @@ else
             executionTime = startTime.ElapsedMilliseconds;
             isLoading = false;
             await InvokeAsync(StateHasChanged);
-            await Task.Delay(100);
-            await JSRuntime.InvokeVoidAsync("highlightApiResponse");
         }
     }
 
@@ -512,7 +519,6 @@ else
             jsonOutput = BuildErrorResponse("Missing required parameter: ipaddress", "MISSING_PARAMETER", 400, "", new Stopwatch());
             isSuccess = false;
             await InvokeAsync(StateHasChanged);
-            await JSRuntime.InvokeVoidAsync("highlightApiResponse");
             return;
         }
 
@@ -602,8 +608,6 @@ else
             executionTime = startTime.ElapsedMilliseconds;
             isLoading = false;
             await InvokeAsync(StateHasChanged);
-            await Task.Delay(100);
-            await JSRuntime.InvokeVoidAsync("highlightApiResponse");
         }
     }
 
@@ -659,19 +663,24 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!string.IsNullOrEmpty(jsonOutput))
+        var visible = !string.IsNullOrEmpty(jsonOutput) && (!isInteractiveMode || showResponse);
+        if (!visible)
         {
-            if (isInteractiveMode)
-            {
-                await JSRuntime.InvokeVoidAsync("highlightApiResponse");
-            }
-            else
-            {
-                await JSRuntime.InvokeVoidAsync("highlightJson");
-            }
+            renderedJson = null;
+            return;
         }
+
+        // Only when the response changed or was shown again, so typing in the form doesn't reopen collapsed nodes
+        if (ReferenceEquals(renderedJson, jsonOutput)) return;
+        renderedJson = jsonOutput;
+        await JSRuntime.InvokeVoidAsync("renderJsonTree", JsonTreeId, jsonOutput, true);
     }
-    
+
+    private async Task SetAllJsonNodesAsync(bool collapsed)
+    {
+        await JSRuntime.InvokeVoidAsync("jsonTreeSetAllCollapsed", JsonTreeId, collapsed);
+    }
+
     private string BuildSuccessResponse(string ipAddressValue, Albatross.Services.AbuseIPDBApiResponse reputationData, string requestId, Stopwatch timer)
     {
         timer.Stop();

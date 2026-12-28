@@ -60,6 +60,20 @@ public class ScanReportTests
     private static UrlScanResponse Parse(string json) =>
         JsonSerializer.Deserialize<UrlScanResponse>(json, JsonOptions)!;
 
+    [Theory]
+    [InlineData("supported", "Supported")]
+    [InlineData("not-supported", "Not supported")]
+    [InlineData("unknown", null)]
+    public void PostQuantum_IsShownAsInformation(string status, string? expected)
+    {
+        var response = Parse("""{"scanType":"url","tls":{"probed":false,"postQuantum":{"status":"STATUS","source":"browser"}}}""".Replace("STATUS", status));
+        var report = new ScanReport(response, "https://example.com/");
+
+        var fact = report.Facts.SingleOrDefault(f => f.Label == "Post-quantum encryption");
+        Assert.Equal(expected, fact?.Value);
+        Assert.NotEqual(true, fact?.Warning);
+    }
+
     [Fact]
     public void Report_MapsVerdictFindingsAndRedirect()
     {

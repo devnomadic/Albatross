@@ -89,10 +89,19 @@ namespace Albatross.Services
     public class UrlScanHttp
     {
         [JsonPropertyName("versions")] public Dictionary<string, bool?>? Versions { get; set; }
+        [JsonPropertyName("quic")] public UrlScanQuic? Quic { get; set; }
         [JsonPropertyName("evidence")] public List<string>? Evidence { get; set; }
         [JsonPropertyName("httpsEnforcement")] public UrlScanHttpsEnforcement? HttpsEnforcement { get; set; }
         [JsonPropertyName("headers")] public Dictionary<string, string>? Headers { get; set; }
         [JsonPropertyName("securityHeaders")] public List<UrlScanSecurityHeader>? SecurityHeaders { get; set; }
+    }
+
+    public class UrlScanQuic
+    {
+        /// <summary>confirmed, advertised, not-advertised or unknown</summary>
+        [JsonPropertyName("status")] public string? Status { get; set; }
+        [JsonPropertyName("advertisedBy")] public List<string>? AdvertisedBy { get; set; }
+        [JsonPropertyName("detail")] public string? Detail { get; set; }
     }
 
     public class UrlScanHttpsEnforcement
@@ -313,6 +322,27 @@ namespace Albatross.Services
         [JsonPropertyName("chain")] public List<UrlScanChainCert>? Chain { get; set; }
         [JsonPropertyName("certificateNote")] public string? CertificateNote { get; set; }
         [JsonPropertyName("behindCloudflare")] public bool BehindCloudflare { get; set; }
+        [JsonPropertyName("postQuantum")] public UrlScanPostQuantum? PostQuantum { get; set; }
+        /// <summary>The connection the scanning browser made, when TLS versions could not be probed directly</summary>
+        [JsonPropertyName("browser")] public UrlScanBrowserTls? Browser { get; set; }
+    }
+
+    public class UrlScanBrowserTls
+    {
+        [JsonPropertyName("version")] public string? Version { get; set; }
+        [JsonPropertyName("transport")] public string? Transport { get; set; }
+        [JsonPropertyName("cipher")] public string? Cipher { get; set; }
+    }
+
+    public class UrlScanPostQuantum
+    {
+        /// <summary>supported, not-supported or unknown</summary>
+        [JsonPropertyName("status")] public string? Status { get; set; }
+        [JsonPropertyName("group")] public string? Group { get; set; }
+        [JsonPropertyName("protocol")] public string? Protocol { get; set; }
+        /// <summary>browser or tls-probe</summary>
+        [JsonPropertyName("source")] public string? Source { get; set; }
+        [JsonPropertyName("detail")] public string? Detail { get; set; }
     }
 
     public class UrlScanCertificate

@@ -395,7 +395,7 @@
           },
           "http": {
             "type": "object",
-            "description": "HTTP/1.1, h2 and h3 support with evidence, HTTPS enforcement, selected headers, security header analysis"
+            "description": "HTTP/1.1, h2 and h3 support with evidence, quic (status: confirmed, advertised, not-advertised or unknown; advertisedBy; detail), HTTPS enforcement, selected headers, security header analysis"
           },
           "cookies": {
             "type": "object",
@@ -432,7 +432,7 @@
           },
           "tls": {
             "type": "object",
-            "description": "TLS 1.0-1.3 support, ciphers, ALPN and parsed leaf certificate"
+            "description": "TLS 1.0-1.3 support, ciphers, ALPN, parsed leaf certificate, and postQuantum: hybrid post-quantum key exchange support with status (supported, not-supported, unknown), group (e.g. X25519MLKEM768), protocol, source (browser, tls-probe) and detail. When TLS versions cannot be probed (e.g. Cloudflare-proxied sites), browser gives the version, transport and cipher the scanning browser connected with. certificate.source is tls-handshake, browser or certificate-transparency"
           },
           "domain": {
             "type": "object",

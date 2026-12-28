@@ -379,7 +379,9 @@ Enter a full `http://` or `https://` URL and press **Search** or Enter. The sing
 |------|--------|
 | Redirect chain, HTTPS downgrade, cross-domain hops | Manual hop-by-hop `fetch` (max 10 hops, 25s budget) |
 | HTTP/2 and HTTP/3 | TLS ALPN, DNS `HTTPS` record ALPN, `Alt-Svc` header |
+| QUIC | Confirmed when the rendering browser connects over it. Otherwise reported as advertised or not advertised, because Workers cannot send UDP |
 | TLS 1.0 / 1.1 / 1.2 / 1.3, cipher, certificate | Raw TLS ClientHello probes over `cloudflare:sockets`, with the leaf certificate parsed from the TLS 1.2 handshake |
+| Post-quantum key exchange (e.g. X25519MLKEM768) | The key exchange the rendering browser negotiated, which also works for Cloudflare-proxied sites, plus a ClientHello probe offering only post-quantum groups |
 | Domain age, registrar, expiry | The registry's own RDAP service (found via the IANA bootstrap), then the registry's WHOIS server on port 43 for TLDs without RDAP (.io, .de, .nz, .jp, .co, .cn, .eu…), then rdap.org as a last resort |
 | A/AAAA/CNAME/NS/MX/CAA, SPF, DMARC, DNSSEC | Cloudflare DNS over HTTPS |
 | ASN and abuse score of hosting IPs | Cloudflare Radar, AbuseIPDB |
@@ -397,9 +399,11 @@ Findings are scored from 100 down: 30 per critical, 15 per high, 7 per medium an
 
 ### Limitations
 
-- Workers sockets cannot connect to Cloudflare IP ranges, so TLS versions and certificates for Cloudflare-proxied sites are reported as unavailable.
-- Servers that only speak TLS 1.3 encrypt their certificate, so certificate details are unavailable from the probe.
+- Workers sockets cannot connect to Cloudflare IP ranges, so the full list of supported TLS versions is unavailable for Cloudflare-proxied sites. The version, cipher and certificate the rendering browser connected with are shown instead.
+- Post-quantum support covers key exchange only, not certificates. For Cloudflare-proxied sites it relies on the browser, so it is reported as unknown when the page cannot be rendered.
+- Servers that only speak TLS 1.3 encrypt their certificate, so the certificate comes from the rendering browser, or from Certificate Transparency logs if the page cannot be rendered.
 - The vulnerable-version table is intentionally small. It is a signal, not a substitute for a full software composition analysis or CVE database.
+- **Quick scan** (put `!` before the URL on the main page, e.g. `!https://example.com`, or use `screenshot=false&enableai=false` in the API) skips the browser and AI. It is faster, but loses everything the browser provides, including cookies set by scripts, most off-domain requests, QUIC confirmation, and TLS details for Cloudflare-proxied sites.
 - Screenshots need Browser Rendering on the Cloudflare account. Without the binding, the scan still runs and reports the screenshot as unavailable.
 - The scan is passive. It only requests the target page, `http://host/` and `/.well-known/security.txt`.
 
