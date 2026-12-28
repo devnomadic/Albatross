@@ -15,11 +15,11 @@
     --alb-service-match-hover-bg: #e9ecef;
     --alb-json-bg: #f6f8fa;
     --alb-json-text: #24292f;
-    --alb-json-key: #005cc5;
-    --alb-json-string: #032f62;
-    --alb-json-number: #032f62;
-    --alb-json-boolean: #d73a49;
-    --alb-json-punctuation: #57606a;
+    --alb-json-key: #0451a5;
+    --alb-json-string: #a31515;
+    --alb-json-number: #098658;
+    --alb-json-boolean: #0000ff;
+    --alb-json-punctuation: #24292f;
     --alb-json-summary: #6e7781;
 }
 
@@ -37,14 +37,14 @@ html[data-theme="dark"] {
     --alb-footer-text: #e6e6e6;
     --alb-service-match-bg: #1c2128;
     --alb-service-match-hover-bg: #262c34;
-    --alb-json-bg: #0d1117;
-    --alb-json-text: #e6e6e6;
-    --alb-json-key: #91d7ff;
-    --alb-json-string: #b5cea8;
+    --alb-json-bg: #1e1e1e;
+    --alb-json-text: #d4d4d4;
+    --alb-json-key: #9cdcfe;
+    --alb-json-string: #ce9178;
     --alb-json-number: #b5cea8;
     --alb-json-boolean: #569cd6;
     --alb-json-punctuation: #d4d4d4;
-    --alb-json-summary: #808080;
+    --alb-json-summary: #a0a0a0;
 }
 
 /* Dark theme overrides for Bootstrap defaults and custom components */
@@ -714,6 +714,18 @@ pre {
 
 .json-tree-node.json-collapsed > .json-tree-row > .json-summary {
     display: inline;
+}
+
+/* Phones: less padding and indentation, so more of each line fits */
+@media (max-width: 767px) {
+    .json-tree-panel {
+        padding: 0.75rem 0.5rem !important;
+        font-size: 0.8rem;
+    }
+
+    .json-tree-panel .json-tree-children {
+        padding-left: 0.75rem;
+    }
 }
 
 /* Base footer icon styling - scaled up and better spacing */

@@ -15,13 +15,13 @@
         });
     }
 
-    function valueSpan(value, strictJson) {
+    function valueSpan(value) {
         if (value === null) {
             return '<span class="json-null">null</span>';
         }
         switch (typeof value) {
             case 'string':
-                return '<span class="json-string">' + escapeHtml(strictJson ? JSON.stringify(value) : '"' + value + '"') + '</span>';
+                return '<span class="json-string">' + escapeHtml(JSON.stringify(value)) + '</span>';
             case 'number':
                 return '<span class="json-number">' + value + '</span>';
             case 'boolean':
@@ -43,8 +43,8 @@
         return comma;
     }
 
-    // commas: show the text as strict JSON (escaped strings, commas between entries); needsComma: this node is followed by a sibling
-    function buildNode(key, value, commas, needsComma) {
+    // needsComma: this node is followed by a sibling
+    function buildNode(key, value, needsComma) {
         const li = document.createElement('li');
         li.className = 'json-tree-node';
 
@@ -93,7 +93,7 @@
             const childList = document.createElement('ul');
             childList.className = 'json-tree-children';
             entries.forEach(([k, v], i) => {
-                childList.appendChild(buildNode(isArray ? null : k, v, commas, commas && i < entries.length - 1));
+                childList.appendChild(buildNode(isArray ? null : k, v, i < entries.length - 1));
             });
             li.appendChild(childList);
 
@@ -114,7 +114,7 @@
             row.appendChild(keyEl);
 
             const val = document.createElement('span');
-            val.innerHTML = valueSpan(value, commas);
+            val.innerHTML = valueSpan(value);
             row.appendChild(val);
             if (needsComma) row.appendChild(commaSpan());
         }
@@ -123,7 +123,7 @@
     }
 
     // Parses jsonString and renders a collapsible tree into the element with id containerId.
-    window.renderJsonTree = function (containerId, jsonString, commas) {
+    window.renderJsonTree = function (containerId, jsonString) {
         const container = document.getElementById(containerId);
         if (!container) return;
 
@@ -139,7 +139,7 @@
         container.innerHTML = '';
         const root = document.createElement('ul');
         root.className = 'json-tree-root';
-        root.appendChild(buildNode(null, data, !!commas, false));
+        root.appendChild(buildNode(null, data, false));
         container.appendChild(root);
     };
 

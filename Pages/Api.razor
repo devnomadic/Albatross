@@ -673,7 +673,7 @@ else
         // Only when the response changed or was shown again, so typing in the form doesn't reopen collapsed nodes
         if (ReferenceEquals(renderedJson, jsonOutput)) return;
         renderedJson = jsonOutput;
-        await JSRuntime.InvokeVoidAsync("renderJsonTree", JsonTreeId, jsonOutput, true);
+        await JSRuntime.InvokeVoidAsync("renderJsonTree", JsonTreeId, jsonOutput);
     }
 
     private async Task SetAllJsonNodesAsync(bool collapsed)
