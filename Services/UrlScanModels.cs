@@ -98,7 +98,7 @@ namespace Albatross.Services
 
     public class UrlScanQuic
     {
-        /// <summary>confirmed, advertised, not-advertised or unknown</summary>
+        /// <summary>advertised, not-advertised or unknown</summary>
         [JsonPropertyName("status")] public string? Status { get; set; }
         [JsonPropertyName("advertisedBy")] public List<string>? AdvertisedBy { get; set; }
         [JsonPropertyName("detail")] public string? Detail { get; set; }
@@ -323,24 +323,16 @@ namespace Albatross.Services
         [JsonPropertyName("certificateNote")] public string? CertificateNote { get; set; }
         [JsonPropertyName("behindCloudflare")] public bool BehindCloudflare { get; set; }
         [JsonPropertyName("postQuantum")] public UrlScanPostQuantum? PostQuantum { get; set; }
-        /// <summary>The connection the scanning browser made, when TLS versions could not be probed directly</summary>
-        [JsonPropertyName("browser")] public UrlScanBrowserTls? Browser { get; set; }
-    }
-
-    public class UrlScanBrowserTls
-    {
-        [JsonPropertyName("version")] public string? Version { get; set; }
-        [JsonPropertyName("transport")] public string? Transport { get; set; }
-        [JsonPropertyName("cipher")] public string? Cipher { get; set; }
+        /// <summary>Why TLS 1.3 is known to be supported when the versions could not be probed directly</summary>
+        [JsonPropertyName("tls13Evidence")] public string? Tls13Evidence { get; set; }
     }
 
     public class UrlScanPostQuantum
     {
-        /// <summary>supported, not-supported or unknown</summary>
+        /// <summary>supported, likely (inferred, not tested), not-supported or unknown</summary>
         [JsonPropertyName("status")] public string? Status { get; set; }
         [JsonPropertyName("group")] public string? Group { get; set; }
-        [JsonPropertyName("protocol")] public string? Protocol { get; set; }
-        /// <summary>browser or tls-probe</summary>
+        /// <summary>tls-probe, cloudflare-default, or null when it could not be tested</summary>
         [JsonPropertyName("source")] public string? Source { get; set; }
         [JsonPropertyName("detail")] public string? Detail { get; set; }
     }

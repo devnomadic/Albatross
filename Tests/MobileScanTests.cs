@@ -62,11 +62,12 @@ public class ScanReportTests
 
     [Theory]
     [InlineData("supported", "Supported")]
+    [InlineData("likely", "Likely supported")]
     [InlineData("not-supported", "Not supported")]
     [InlineData("unknown", null)]
     public void PostQuantum_IsShownAsInformation(string status, string? expected)
     {
-        var response = Parse("""{"scanType":"url","tls":{"probed":false,"postQuantum":{"status":"STATUS","source":"browser"}}}""".Replace("STATUS", status));
+        var response = Parse("""{"scanType":"url","tls":{"probed":false,"postQuantum":{"status":"STATUS","source":"tls-probe"}}}""".Replace("STATUS", status));
         var report = new ScanReport(response, "https://example.com/");
 
         var fact = report.Facts.SingleOrDefault(f => f.Label == "Post-quantum encryption");

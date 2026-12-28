@@ -7,7 +7,7 @@
  *   - Redirect chain (manual hop-by-hop following, downgrade + cross-domain detection)
  *   - HTTP protocol support (HTTP/1.1, HTTP/2 via TLS ALPN + DNS HTTPS record, HTTP/3 via Alt-Svc + DNS HTTPS record)
  *   - TLS protocol support (raw ClientHello probes for TLS 1.0 / 1.1 / 1.2 / 1.3) and leaf certificate details
- *   - Post-quantum key exchange support (from the rendering browser's connection and a ClientHello probe)
+ *   - Post-quantum key exchange support (ClientHello probe offering only post-quantum groups)
  *   - Domain registration data (RDAP: creation/expiry date, registrar, age)
  *   - DNS (A/AAAA/CNAME/NS/MX/CAA/HTTPS, SPF, DMARC, DNSSEC)
  *   - Hosting network (ASN via Cloudflare Radar, abuse score via AbuseIPDB) and CDN detection
@@ -1827,91 +1827,46 @@ async function probePostQuantum(connect, hostname, port, tls13) {
   return { status: 'unknown', source, detail: 'The server gave no clear answer to the post-quantum probe' };
 }
 
-/**
- * Combine the direct probe with what the rendering browser negotiated.
- *
- * The browser offers classical groups too, so a classical connection alone does not show that the server
- * lacks post-quantum support, and the hosted browser might not offer it at all. That only counts as
- * "not supported" when the same browser made a post-quantum connection to some other host.
- *
- * @param {object|null} probed - result of probePostQuantum()
- * @param {Map|null} connections - "host:port" -> { protocol, group } seen by the browser
- */
-function resolvePostQuantum(probed, connections, hostname, port) {
-  const isPq = (group) => /MLKEM/i.test(group || '');
-  const result = (r) => ({ status: 'unknown', group: null, protocol: null, source: null, detail: null, ...r });
-  const seen = connections?.get(`${hostname}:${port}`);
-
-  if (isPq(seen?.group)) {
-    return result({ status: 'supported', group: seen.group, protocol: seen.protocol, source: 'browser', detail: 'The scanning browser connected with a post-quantum key exchange' });
-  }
-  if (probed && probed.status !== 'unknown') return result(probed);
-  if (seen) {
-    const using = { group: seen.group || null, protocol: seen.protocol, source: 'browser' };
-    if (/^(TLS 1(\.[012])?|SSL.*)$/.test(seen.protocol || '')) {
-      return result({ ...using, status: 'not-supported', detail: `The server chose ${seen.protocol}; post-quantum key exchange needs TLS 1.3` });
-    }
-    if ([...connections.values()].some((c) => isPq(c.group))) {
-      return result({ ...using, status: 'not-supported', detail: `The server chose ${seen.group || 'a classical key exchange'} although the browser offers post-quantum` });
-    }
-    return result({ ...using, detail: `The scanning browser connected with ${seen.group || 'a classical key exchange'}, but it could not be confirmed that it offers post-quantum` });
-  }
-  return result({ detail: probed?.detail || 'The key exchange could not be tested for this site' });
-}
+// The TLS connections, certificates and QUIC use seen by the rendering browser are deliberately not reported:
+// Browser Rendering sends its traffic through an intercepting proxy, so they describe the proxy, not the site.
 
 /**
- * Describe the connection the rendering browser made. Used when the direct probes could not run:
- * it shows the version the site prefers, not every version it accepts.
+ * The post-quantum result when the server could not be probed directly.
+ * Cloudflare enables X25519MLKEM768 by default for the sites it serves over TLS 1.3, so that is reported as
+ * "likely" rather than "supported": it is inferred, not tested.
  */
-function describeBrowserTls(connection) {
-  if (!connection?.protocol) return null;
-  const quic = connection.protocol === 'QUIC';
+function postQuantumFallback(behindCloudflare, hasTls13) {
+  if (behindCloudflare && hasTls13) {
+    return {
+      status: 'likely',
+      group: null,
+      source: 'cloudflare-default',
+      detail: 'Cloudflare enables post-quantum key exchange by default for sites using TLS 1.3. Not tested directly, because Workers cannot probe Cloudflare addresses'
+    };
+  }
   return {
-    version: quic ? 'TLS 1.3' : connection.protocol, // HTTP/3 (QUIC) always uses TLS 1.3
-    transport: quic ? 'QUIC' : 'TCP',
-    cipher: connection.cipher || null
+    status: 'unknown',
+    group: null,
+    source: null,
+    detail: behindCloudflare
+      ? 'Not tested: Workers cannot probe Cloudflare addresses, and there was no sign that the site uses TLS 1.3'
+      : 'The key exchange could not be tested for this site'
   };
 }
 
 /**
- * QUIC (HTTP/3) support. Workers cannot send UDP, so only the rendering browser can confirm it.
- * Browsers often use TCP for the first visit, so "advertised" does not mean QUIC is broken.
- *
- * @param {Map|null} options.connections - connections made by the browser, by "host:port"
- * @param {string[]} options.keys - the "host:port" keys that belong to the scanned site
+ * QUIC (HTTP/3) support, as advertised by the site. Workers cannot send UDP, so it is not tested.
  * @param {boolean} options.responded - whether any response headers were seen
  */
-function describeQuic({ connections, keys, altSvc, dnsAlpn, responded }) {
+function describeQuic({ altSvc, dnsAlpn, responded }) {
   const advertisedBy = [
     ...(/\bh3(-\d+)?=/.test(altSvc || '') ? ['Alt-Svc header'] : []),
     ...(dnsAlpn?.some((p) => /^h3/.test(p)) ? ['DNS HTTPS record'] : [])
   ];
-  if (keys.some((key) => connections?.get(key)?.quic)) {
-    return { status: 'confirmed', advertisedBy, detail: 'The scanning browser connected over QUIC' };
-  }
-  if (advertisedBy.length) {
-    return {
-      status: 'advertised',
-      advertisedBy,
-      detail: `Offered in the ${advertisedBy.join(' and ')}, but ${connections?.size ? 'the scanning browser connected over TCP' : 'not tested because the page was not opened in a browser'}`
-    };
-  }
+  if (advertisedBy.length) return { status: 'advertised', advertisedBy, detail: `Offered in the ${advertisedBy.join(' and ')}` };
   return responded
     ? { status: 'not-advertised', advertisedBy, detail: 'The site does not offer HTTP/3' }
     : { status: 'unknown', advertisedBy, detail: 'The site did not respond, so QUIC support could not be checked' };
-}
-
-function parseBrowserCertificates(certificates, hostname) {
-  if (!certificates?.length) return null;
-  try {
-    const chain = certificates.slice(0, 6).map((b64) => parseX509(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
-    return {
-      certificate: { ...chain[0], hostnameMatch: certificateMatchesHost(chain[0], hostname), chainLength: chain.length, source: 'browser' },
-      chain: chain.slice(1).map((c) => ({ subject: c.subject?.CN || c.subjectString, issuer: c.issuer?.CN || c.issuerString, validTo: c.validTo }))
-    };
-  } catch {
-    return null;
-  }
 }
 
 async function probeTls(connect, hostname, port, { skipReason } = {}) {
@@ -2419,26 +2374,6 @@ async function renderPage(puppeteer, env, url, targetDomain, holder) {
       requests.push({ url: reqUrl, type: req.resourceType(), navigation, mainFrame });
     });
 
-    // Key exchange negotiated with each host, including redirect hops
-    const connections = new Map();
-    const recordConnection = (res) => {
-      const d = res?.securityDetails;
-      if (!d || connections.size >= 200) return;
-      try {
-        const u = new URL(res.url);
-        if (u.protocol !== 'https:') return;
-        const key = `${u.hostname.replace(/^\[|\]$/g, '').toLowerCase()}:${u.port || 443}`;
-        const previous = connections.get(key);
-        // A host can be reached over both TCP and QUIC: keep a post-quantum connection if there was one
-        const quic = previous?.quic || d.protocol === 'QUIC';
-        if (previous && /MLKEM/i.test(previous.group || '')) {
-          previous.quic = quic;
-          return;
-        }
-        connections.set(key, { protocol: d.protocol || null, group: d.keyExchangeGroup || null, cipher: d.cipher || null, quic });
-      } catch { /* not a URL */ }
-    };
-
     // Actual transfer sizes from the DevTools protocol (Content-Length is often absent for compressed responses)
     const transferSizes = new Map();
     let cdp = null;
@@ -2446,11 +2381,7 @@ async function renderPage(puppeteer, env, url, targetDomain, holder) {
       cdp = await page.createCDPSession();
       await cdp.send('Network.enable');
       const idToUrl = new Map();
-      cdp.on('Network.requestWillBeSent', (e) => {
-        if (idToUrl.size < 1000) idToUrl.set(e.requestId, e.request.url);
-        recordConnection(e.redirectResponse);
-      });
-      cdp.on('Network.responseReceived', (e) => recordConnection(e.response));
+      cdp.on('Network.requestWillBeSent', (e) => { if (idToUrl.size < 1000) idToUrl.set(e.requestId, e.request.url); });
       cdp.on('Network.loadingFinished', (e) => {
         const u = idToUrl.get(e.requestId);
         if (u) transferSizes.set(u, (transferSizes.get(u) || 0) + e.encodedDataLength);
@@ -2465,7 +2396,11 @@ async function renderPage(puppeteer, env, url, targetDomain, holder) {
       if (responses.size >= 400 || !/^https?:/i.test(resUrl)) return;
       const headers = res.headers();
       let remoteIp = null;
-      try { remoteIp = res.remoteAddress()?.ip || null; } catch { /* ignore */ }
+      try {
+        // Browser Rendering's proxy can make every resource appear to come from a loopback address
+        const ip = res.remoteAddress()?.ip?.replace(/^\[|\]$/g, '');
+        if (ip && isPublicIp(ip)) remoteIp = ip;
+      } catch { /* ignore */ }
       const meta = {
         status: res.status(),
         mimeType: (headers['content-type'] || '').split(';')[0].trim() || null,
@@ -2518,13 +2453,6 @@ async function renderPage(puppeteer, env, url, targetDomain, holder) {
     } catch {
       cookies = await page.cookies().catch(() => null);
     }
-    // The certificate chain the site actually served (base64 DER, leaf first)
-    let certificates = [];
-    try {
-      const t = new URL(url);
-      const origin = t.protocol === 'https:' ? t.origin : `https://${t.hostname}`;
-      if (cdp) certificates = (await cdp.send('Network.getCertificate', { origin }))?.tableNames || [];
-    } catch { /* no HTTPS connection to this origin */ }
     const image = await page.screenshot({ type: 'jpeg', quality: 60, encoding: 'base64' });
 
     const hosts = new Map();
@@ -2553,8 +2481,6 @@ async function renderPage(puppeteer, env, url, targetDomain, holder) {
       _cookies: cookies,
       _hiddenElements: hiddenElements,
       _responses: responses,
-      _connections: connections,
-      _certificates: certificates,
       _domResources: domResources,
       _html: renderedHtml,
       _title: pageTitle,
@@ -3705,7 +3631,7 @@ async function runAiAssessment(env, model, report) {
     url: report.target.url,
     finalUrl: report.summary.finalUrl,
     redirects: report.redirects.chain.map((h) => `${h.statusCode} ${h.url}`),
-    tls: report.tls.probed ? report.tls.versions : report.tls.browser ? `Browser connected with ${report.tls.browser.version}; other versions not tested` : report.tls.error,
+    tls: report.tls.probed ? report.tls.versions : report.tls.tls13Evidence ? `TLS 1.3 supported (${report.tls.tls13Evidence}); other versions not tested` : report.tls.error,
     certificate: report.tls.certificate ? { issuer: report.tls.certificate.issuer?.O || report.tls.certificate.issuer?.CN, daysRemaining: report.tls.certificate.daysRemaining } : null,
     domainAgeDays: report.domain.registration?.ageDays ?? null,
     registrar: report.domain.registration?.registrar ?? null,
@@ -3834,20 +3760,8 @@ export async function runUrlScan(rawTarget, options = {}) {
   ]);
 
   const tls = { ...tlsProbe, behindCloudflare };
-  tls.postQuantum = resolvePostQuantum(tlsProbe.postQuantum, screenshot.success ? screenshot._connections : null, hostname, tlsPort);
-  if (!tls.probed && screenshot.success) {
-    tls.browser = describeBrowserTls(screenshot._connections?.get(`${hostname}:${tlsPort}`));
-  }
 
-  // Certificate fallbacks when the live handshake could not be inspected: the browser's, then Certificate Transparency
-  if (!tls.certificate || tls.certificate.error) {
-    const served = screenshot.success ? parseBrowserCertificates(screenshot._certificates, hostname) : null;
-    if (served) {
-      tls.certificate = served.certificate;
-      tls.chain = served.chain;
-      tls.certificateNote = null;
-    }
-  }
+  // Certificate fallback from Certificate Transparency when the live handshake could not be inspected
   if (!tls.certificate || tls.certificate.error) {
     const ct = await lookupCtCertificate(hostname);
     if (ct.certificate) {
@@ -3932,19 +3846,21 @@ export async function runUrlScan(rawTarget, options = {}) {
   const altSvc = headers.get('alt-svc') || '';
   const http2 = tls.alpn === 'h2' || dns.httpsRecordAlpn?.includes('h2') ? true : (tls.probed && tls.alpn ? false : null);
   const quic = describeQuic({
-    connections: screenshot.success ? screenshot._connections : null,
-    keys: [`${hostname}:${tlsPort}`, ...(finalIsHttps ? [`${safeHost(finalUrl)}:${new URL(finalUrl).port || 443}`] : [])],
     altSvc: altSvc || screenshot._mainHeaders?.['alt-svc'],
     dnsAlpn: dns.httpsRecordAlpn,
     responded: !!finalResponse || !!screenshot._mainHeaders
   });
-  const http3 = quic.status === 'confirmed' || quic.status === 'advertised' ? true : null;
+  const http3 = quic.status === 'advertised' ? true : null;
+  // HTTP/3 always runs over TLS 1.3, so a host offering it supports TLS 1.3 even when it could not be probed
+  if (!tls.probed && (dns.httpsRecordAlpn?.some((p) => /^h3/.test(p)) || (http3 && safeHost(finalUrl) === hostname))) {
+    tls.tls13Evidence = 'The site offers HTTP/3, which always uses TLS 1.3';
+  }
+  tls.postQuantum ||= postQuantumFallback(behindCloudflare, !!tls.tls13Evidence);
   const httpVersionEvidence = [
     ...(finalResponse ? ['HTTP/1.1: response received by scanner'] : []),
     ...(tls.alpn ? [`TLS ALPN negotiated "${tls.alpn}"`] : []),
     ...(dns.httpsRecordAlpn?.length ? [`DNS HTTPS record alpn=${dns.httpsRecordAlpn.join(',')}`] : []),
-    ...(altSvc ? [`Alt-Svc: ${altSvc.substring(0, 120)}`] : []),
-    ...(quic.status === 'confirmed' ? ['HTTP/3: browser connected over QUIC'] : [])
+    ...(altSvc ? [`Alt-Svc: ${altSvc.substring(0, 120)}`] : [])
   ];
 
   // Domain blocklists: the target, every redirect hop, then every host the page contacted
@@ -3968,8 +3884,6 @@ export async function runUrlScan(rawTarget, options = {}) {
   delete screenshotPublic._cookies;
   delete screenshotPublic._hiddenElements;
   delete screenshotPublic._responses;
-  delete screenshotPublic._connections;
-  delete screenshotPublic._certificates;
   delete screenshotPublic._domResources;
   delete screenshotPublic._html;
   delete screenshotPublic._title;
@@ -4064,10 +3978,8 @@ export const _internal = {
   scoreFindings,
   fingerprintTechnologies,
   probeTls,
-  resolvePostQuantum,
-  describeBrowserTls,
+  postQuantumFallback,
   describeQuic,
-  parseBrowserCertificates,
   matchAffiliate,
   summarizeBlock,
   analyzeCms,
