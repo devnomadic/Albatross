@@ -77,16 +77,22 @@ jobs:
     - name: Build application
       run: dotnet build --configuration Release --no-restore
       
+    # The test project is not part of the main build, so this builds it as well
     - name: Run tests
+      id: tests
       run: |
-        if ls *.Tests.csproj 1> /dev/null 2>&1; then
-          dotnet test --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
-        else
-          echo "No test projects found, skipping tests"
-        fi
-      
+        dotnet test Tests/Albatross.Tests.csproj \
+          --configuration Release \
+          --results-directory TestResults \
+          --logger trx \
+          --logger "console;verbosity=normal"
+
+    - name: Publish test results to the run summary
+      if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+      run: python3 .github/scripts/test_summary.py TestResults
+
     - name: Upload test results
-      if: always()
+      if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
       uses: actions/upload-artifact@v4
       with:
         name: test-results
