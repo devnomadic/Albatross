@@ -1879,12 +1879,30 @@ function postQuantumFallback(behindCloudflare, hasTls13) {
 }
 
 /**
- * The headers the browser received, but only if it ended up on the same host as the scanner's own request.
- * The two can be redirected differently, and another host's headers say nothing about this one.
+ * The host and port that serve a URL's HTTPS traffic. Plain http:// on the default port counts as 443,
+ * so a site that upgrades visitors to HTTPS is still the same site.
+ */
+function httpsEndpoint(urlString) {
+  try {
+    const url = new URL(urlString);
+    return `${url.hostname}:${url.port || 443}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The headers the browser received, but only if it ended up on the same site as the scanner's own request.
+ * The two can be redirected differently, and another host or port says nothing about this one.
  */
 function browserHeadersFor(screenshot, finalUrl) {
-  const host = safeHost(screenshot.finalUrl);
-  return host && host === safeHost(finalUrl) ? screenshot._mainHeaders : null;
+  const endpoint = httpsEndpoint(screenshot.finalUrl);
+  return endpoint && endpoint === httpsEndpoint(finalUrl) ? screenshot._mainHeaders : null;
+}
+
+/** The scanner and the browser can be offered different things, so both Alt-Svc headers count */
+function mergeAltSvc(...values) {
+  return [...new Set(values.filter(Boolean))].join(', ');
 }
 
 /**
@@ -3877,17 +3895,17 @@ export async function runUrlScan(rawTarget, options = {}) {
     finalUrl
   });
 
-  const altSvc = headers.get('alt-svc') || '';
-  const http2 = tls.alpn === 'h2' || dns.httpsRecordAlpn?.includes('h2') ? true : (tls.probed && tls.alpn ? false : null);
   const browserHeaders = browserHeadersFor(screenshot, finalUrl);
+  const altSvc = mergeAltSvc(headers.get('alt-svc'), browserHeaders?.['alt-svc']);
+  const http2 = tls.alpn === 'h2' || dns.httpsRecordAlpn?.includes('h2') ? true : (tls.probed && tls.alpn ? false : null);
   const quic = describeQuic({
-    altSvc: altSvc || browserHeaders?.['alt-svc'],
+    altSvc,
     dnsAlpn: dns.httpsRecordAlpn,
     responded: !!finalResponse || !!browserHeaders
   });
   const http3 = quic.status === 'advertised' ? true : null;
   // HTTP/3 always runs over TLS 1.3, so a host offering it supports TLS 1.3 even when it could not be probed
-  if (!tls.probed && (dns.httpsRecordAlpn?.some((p) => /^h3/.test(p)) || (http3 && safeHost(finalUrl) === hostname))) {
+  if (!tls.probed && (dns.httpsRecordAlpn?.some((p) => /^h3/.test(p)) || (http3 && httpsEndpoint(finalUrl) === `${hostname}:${tlsPort}`))) {
     tls.tls13Evidence = 'The site offers HTTP/3, which always uses TLS 1.3';
   }
   tls.postQuantum ||= postQuantumFallback(behindCloudflare, !!tls.tls13Evidence);
@@ -4016,6 +4034,7 @@ export const _internal = {
   postQuantumFallback,
   describeQuic,
   browserHeadersFor,
+  mergeAltSvc,
   matchAffiliate,
   summarizeBlock,
   analyzeCms,

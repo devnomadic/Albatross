@@ -20,6 +20,20 @@ function serverHello(group) {
   return [0x16, 3, 3, ...u16(body.length + 4), 2, 0, ...u16(body.length), ...body];
 }
 
+/** Reads the extensions of a ClientHello as a map of type to data */
+function clientHelloExtensions(hello) {
+  let at = 5 + 4 + 2 + 32; // record header, handshake header, version, random
+  at += 1 + hello[at]; // session ID
+  at += 2 + hello.readUInt16BE(at); // ciphers
+  at += 1 + hello[at]; // compression
+  const end = at + 2 + hello.readUInt16BE(at);
+  const extensions = new Map();
+  for (at += 2; at < end; at += 4 + hello.readUInt16BE(at + 2)) {
+    extensions.set(hello.readUInt16BE(at), hello.subarray(at + 4, at + 4 + hello.readUInt16BE(at + 2)));
+  }
+  return extensions;
+}
+
 /** Answers each kind of ClientHello with the given bytes */
 function server({ tls13, postQuantum, older = alert(PROTOCOL_VERSION) }) {
   return () => {
@@ -29,9 +43,10 @@ function server({ tls13, postQuantum, older = alert(PROTOCOL_VERSION) }) {
       opened: Promise.resolve(),
       writable: new WritableStream({
         write(chunk) {
-          const hello = Buffer.from(chunk);
-          const offersTls13 = hello.includes(Buffer.from([0, 43, 0, 3, 2, 3, 4]));
-          const offersX25519 = hello.includes(Buffer.from([0, 0x1d]));
+          const extensions = clientHelloExtensions(Buffer.from(chunk));
+          const offersTls13 = extensions.has(43); // supported_versions
+          const groups = extensions.get(10); // supported_groups: a length, then two bytes each
+          const offersX25519 = groups.subarray(2).some((_, i, list) => i % 2 === 0 && list.readUInt16BE(i) === X25519);
           reply(!offersTls13 ? older : offersX25519 ? tls13 : postQuantum);
         }
       }),
@@ -84,6 +99,12 @@ describe('Browser headers', () => {
   const _mainHeaders = { 'alt-svc': 'h3=":443"' };
   test('used when the browser stayed on the same host', () => {
     assert.equal(browserHeadersFor({ finalUrl: 'https://example.com/home', _mainHeaders }, 'https://example.com/'), _mainHeaders);
+  });
+  test('used when the browser was upgraded to HTTPS', () => {
+    assert.equal(browserHeadersFor({ finalUrl: 'https://example.com/', _mainHeaders }, 'http://example.com/'), _mainHeaders);
+  });
+  test('ignored when the browser was sent to another port', () => {
+    assert.equal(browserHeadersFor({ finalUrl: 'https://example.com:8443/', _mainHeaders }, 'https://example.com/'), null);
   });
   test('ignored when the browser was sent to another host', () => {
     assert.equal(browserHeadersFor({ finalUrl: 'https://other.example/', _mainHeaders }, 'https://example.com/'), null);

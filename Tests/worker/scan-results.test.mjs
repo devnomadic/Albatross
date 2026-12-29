@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { getRegistrableDomain, parseAiJson, _internal } from '../../worker/url-scanner.js';
 
-const { analyzeSecurityHeaders, compareVersions, describeQuic, matchVulnerabilities, postQuantumFallback, scoreFindings } = _internal;
+const { analyzeSecurityHeaders, compareVersions, describeQuic, matchVulnerabilities, mergeAltSvc, postQuantumFallback, scoreFindings } = _internal;
 
 describe('Scan score', () => {
   const score = (...severities) => scoreFindings(severities.map((severity) => ({ severity })));
@@ -77,6 +77,11 @@ describe('Post-quantum and QUIC', () => {
   test('other sites are unknown', () => assert.equal(postQuantumFallback(false, true).status, 'unknown'));
   test('QUIC from the Alt-Svc header', () => assert.equal(describeQuic({ altSvc: 'h3=":443"; ma=86400', responded: true }).status, 'advertised'));
   test('QUIC from DNS', () => assert.deepEqual(describeQuic({ dnsAlpn: ['h3', 'h2'], responded: false }).advertisedBy, ['DNS HTTPS record']));
+  test('QUIC offered to the browser but not to the scanner', () => {
+    const altSvc = mergeAltSvc('h2=":443"', 'h3=":443"');
+    assert.equal(describeQuic({ altSvc, responded: true }).status, 'advertised');
+  });
+  test('the same offer is listed once', () => assert.equal(mergeAltSvc('h3=":443"', 'h3=":443"', undefined, null), 'h3=":443"'));
   test('no QUIC', () => assert.equal(describeQuic({ altSvc: 'h2=":443"', responded: true }).status, 'not-advertised'));
   test('no response is unknown', () => assert.equal(describeQuic({ responded: false }).status, 'unknown'));
 });
