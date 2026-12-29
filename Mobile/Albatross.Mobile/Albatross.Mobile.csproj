@@ -23,7 +23,8 @@
     <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' And '$(JAVA_HOME)' == '' And Exists('/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home')">/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home</JavaSdkDirectory>
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+    <!-- Android 10+: hev-socks5-tunnel (connection monitor full tunnel) is built for API 29, and .NET loads it at startup -->
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">29.0</SupportedOSPlatformVersion>
   </PropertyGroup>
 
   <!--
@@ -69,6 +70,39 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="BarcodeScanning.Native.Maui" Version="3.1.0" />
+  </ItemGroup>
+
+  <!--
+    hev-socks5-tunnel (MIT; bundles lwIP, libyaml, hev-task-system): the user-space network stack behind the connection
+    monitor's full-tunnel mode. Pinned release .aar, downloaded once into obj/ and verified by SHA-256 before use.
+    The native API is called by P/Invoke (FullTunnel.cs); the bundled Java wrapper class is packaged but unused.
+    Licences: Platforms/Android/Monitor/THIRD-PARTY-NOTICES.md
+  -->
+  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <HevTunnelVersion>2.21.0</HevTunnelVersion>
+    <HevTunnelSha256>1BBDF035CF1185BCFF63A3C8396B4949CFF8CF385023D3F4D16DFF786902AD34</HevTunnelSha256>
+    <HevTunnelDir>$(BaseIntermediateOutputPath)hev-socks5-tunnel/$(HevTunnelVersion)/</HevTunnelDir>
+  </PropertyGroup>
+
+  <Target Name="FetchHevSocks5Tunnel" BeforeTargets="PrepareForBuild"
+          Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <DownloadFile Condition="!Exists('$(HevTunnelDir)hev-socks5-tunnel.aar')"
+                  SourceUrl="https://github.com/heiher/hev-socks5-tunnel/releases/download/$(HevTunnelVersion)/hev-socks5-tunnel.aar"
+                  DestinationFolder="$(HevTunnelDir)" DestinationFileName="hev-socks5-tunnel.aar" Retries="2" />
+    <GetFileHash Files="$(HevTunnelDir)hev-socks5-tunnel.aar" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_HevTunnelActualSha256" />
+    </GetFileHash>
+    <Delete Condition="'$(_HevTunnelActualSha256)' != '$(HevTunnelSha256)'" Files="$(HevTunnelDir)hev-socks5-tunnel.aar" />
+    <Error Condition="'$(_HevTunnelActualSha256)' != '$(HevTunnelSha256)'"
+           Text="hev-socks5-tunnel.aar SHA-256 mismatch (got $(_HevTunnelActualSha256)). The download was deleted; check the pinned version and hash." />
+  </Target>
+
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <!-- The whole .aar, unbound: its native libraries plus its one Java class and keep rule. The class is required:
+         .NET loads bundled native libraries at startup, and the library's JNI_OnLoad registers natives on that class
+         (the app aborts if it's missing).
+         Declared statically; FetchHevSocks5Tunnel downloads and verifies it first. -->
+    <AndroidLibrary Include="$(HevTunnelDir)hev-socks5-tunnel.aar" Bind="false" />
   </ItemGroup>
 
 </Project>

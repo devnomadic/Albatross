@@ -63,9 +63,18 @@
             "presentation": { "reveal": "silent", "panel": "dedicated" }
         },
         {
+            "label": "mobile: fresh emulator",
+            "detail": "Closes the AlbatrossPhone emulator if it's running and cold-boots it (apps and data are kept). A USB phone is used as-is",
+            "type": "shell",
+            "command": "bash",
+            "args": ["${workspaceFolder}/Mobile/scripts/ensure-android-device.sh", "--fresh", "AlbatrossPhone"],
+            "problemMatcher": [],
+            "presentation": { "reveal": "silent", "panel": "dedicated" }
+        },
+        {
             "label": "mobile: debug prelaunch",
             "dependsOrder": "sequence",
-            "dependsOn": ["mobile: start emulator", "maui: Build"],
+            "dependsOn": ["mobile: fresh emulator", "maui: Build"],
             "problemMatcher": []
         },
         {

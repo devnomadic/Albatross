@@ -5,6 +5,8 @@
 	<uses-permission android:name="android.permission.VIBRATE" />
 	<uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+	<!-- Connection monitor alerts (asked for when the monitor is first turned on) -->
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />
 
 	<!-- Android 11+ package visibility: needed for Launcher/Browser to open links and share sheets -->

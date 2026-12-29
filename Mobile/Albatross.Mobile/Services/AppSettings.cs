@@ -64,4 +64,23 @@ public sealed class AppSettings
         get => _prefs.Get("history.enabled", true);
         set => _prefs.Set("history.enabled", value);
     }
+
+    /// <summary>
+    /// Connection monitor: answer known-bad lookups with NXDOMAIN (true), or only alert and let them resolve.
+    /// </summary>
+    public bool MonitorBlockThreats
+    {
+        get => _prefs.Get("monitor.block", true);
+        set => _prefs.Set("monitor.block", value);
+    }
+
+    /// <summary>
+    /// Connection monitor: route all traffic through the on-device gate so every connection's destination is checked,
+    /// not just lookups (Android 10+). Off by default: it costs some battery and throughput.
+    /// </summary>
+    public bool MonitorFullTunnel
+    {
+        get => _prefs.Get("monitor.fullTunnel", false);
+        set => _prefs.Set("monitor.fullTunnel", value);
+    }
 }

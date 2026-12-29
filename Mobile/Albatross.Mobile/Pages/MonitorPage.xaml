@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:mon="clr-namespace:Albatross.Mobile.Services.Monitor"
+             xmlns:conv="clr-namespace:Albatross.Mobile.Converters"
+             x:Class="Albatross.Mobile.Pages.MonitorPage"
+             Title="Connection monitor">
+
+    <ContentPage.Resources>
+        <conv:RiskColorConverter x:Key="RiskColor" />
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="12">
+
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <VerticalStackLayout>
+                            <Label Text="Connection monitor" Style="{StaticResource SectionTitle}" />
+                            <Label x:Name="StatusLabel" FontAttributes="Bold" />
+                        </VerticalStackLayout>
+                        <Switch x:Name="MonitorSwitch" Grid.Column="1" VerticalOptions="Center" Toggled="OnMonitorToggled" />
+                    </Grid>
+                    <Label x:Name="StatusDetailLabel" Style="{StaticResource Muted}" />
+                    <Label Text="Checks the sites your apps look up, and the addresses they connect to, against known malware, phishing and scam lists. Runs entirely on this phone as a local VPN: your traffic isn't sent to any other server."
+                           Style="{StaticResource Muted}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border x:Name="StatsCard" Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="10">
+                    <Grid x:Name="StatsGrid" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                        <VerticalStackLayout>
+                            <Label x:Name="LookupsLabel" Text="0" FontFamily="QuanticoBold" FontSize="26" />
+                            <Label Text="lookups checked" Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                        <VerticalStackLayout x:Name="ConnectionsStat" Grid.Column="1">
+                            <Label x:Name="ConnectionsLabel" Text="0" FontFamily="QuanticoBold" FontSize="26" />
+                            <Label Text="connections checked" Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                        <VerticalStackLayout x:Name="FlaggedStat" Grid.Column="2">
+                            <Label x:Name="FlaggedLabel" Text="0" FontFamily="QuanticoBold" FontSize="26" />
+                            <Label x:Name="FlaggedCaption" Text="threats blocked" Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                    <Label x:Name="ListsLabel" Style="{StaticResource Muted}" />
+                    <Button x:Name="UpdateListsButton" Text="Update lists now" Clicked="OnUpdateListsClicked"
+                            Style="{StaticResource SecondaryButton}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <VerticalStackLayout>
+                            <Label Text="Block threats" />
+                            <Label Text="Answers lookups of listed sites with &quot;not found&quot;, so apps can't reach them. Off: alerts only."
+                                   Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                        <Switch x:Name="BlockSwitch" Grid.Column="1" VerticalOptions="Center" Toggled="OnBlockToggled" />
+                    </Grid>
+                    <Grid x:Name="FullTunnelRow" ColumnDefinitions="*,Auto">
+                        <VerticalStackLayout>
+                            <Label Text="Check every connection" />
+                            <Label Text="Routes all traffic through the monitor on this phone, so connections straight to an IP address are checked too. Uses a little more battery."
+                                   Style="{StaticResource Muted}" />
+                        </VerticalStackLayout>
+                        <Switch x:Name="FullTunnelSwitch" Grid.Column="1" VerticalOptions="Center" Toggled="OnFullTunnelToggled" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Recent alerts" Style="{StaticResource SectionTitle}" VerticalOptions="Center" />
+                        <Button x:Name="ClearButton" Grid.Column="1" Text="Clear" Clicked="OnClearClicked"
+                                Style="{StaticResource SecondaryButton}" Padding="12,4" MinimumHeightRequest="32" />
+                    </Grid>
+                    <Label x:Name="NoEventsLabel" Text="Nothing flagged yet. Lookups of known threats will show up here."
+                           Style="{StaticResource Muted}" />
+                    <VerticalStackLayout x:Name="EventsList" Spacing="10">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="mon:MonitorEvent">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <BoxView WidthRequest="4" CornerRadius="2"
+                                             Color="{Binding RiskLevel, Converter={StaticResource RiskColor}}" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="1">
+                                        <Label Text="{Binding Indicator}" FontAttributes="Bold" LineBreakMode="MiddleTruncation" MaxLines="1" />
+                                        <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="13" />
+                                        <Label Text="{Binding StatusText}" Style="{StaticResource Muted}" FontSize="12" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border x:Name="ActivityCard" Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Recently checked" Style="{StaticResource SectionTitle}" VerticalOptions="Center" />
+                        <Button x:Name="ActivityMoreButton" Grid.Column="1" Text="Show all" Clicked="OnActivityMoreClicked"
+                                Style="{StaticResource SecondaryButton}" Padding="12,4" MinimumHeightRequest="32" />
+                    </Grid>
+                    <Label x:Name="NoActivityLabel" Style="{StaticResource Muted}"
+                           Text="Domains and IPs show up here as apps use them. Kept only in memory and cleared when the monitor starts." />
+                    <VerticalStackLayout x:Name="ActivityList" Spacing="8">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="mon:MonitorActivity">
+                                <Grid ColumnDefinitions="Auto,36,*" ColumnSpacing="8">
+                                    <BoxView WidthRequest="4" CornerRadius="2"
+                                             Color="{Binding RiskLevel, Converter={StaticResource RiskColor}}" />
+                                    <Label Grid.Column="1" Text="{Binding KindText}" FontSize="12" FontAttributes="Bold"
+                                           Style="{StaticResource Muted}" VerticalOptions="Start" Margin="0,2,0,0" />
+                                    <VerticalStackLayout Grid.Column="2" Spacing="1">
+                                        <Label Text="{Binding Target}" LineBreakMode="MiddleTruncation" MaxLines="1" />
+                                        <Label Text="{Binding StatusText}" Style="{StaticResource Muted}" FontSize="12"
+                                               LineBreakMode="TailTruncation" MaxLines="1" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="What it covers" Style="{StaticResource SectionTitle}" />
+                    <Label Style="{StaticResource Muted}"
+                           Text="• Every app's DNS lookups: the name, any CNAMEs it points to, and the IPv4 addresses it resolves to.&#10;• With &quot;Check every connection&quot; on: the destination of every connection (IPv4 lists; IPv6 is relayed unchecked).&#10;• Not covered: connections straight to an IP address when &quot;Check every connection&quot; is off, apps with their own encrypted DNS (some browsers' secure DNS), Private DNS set to a specific provider, and work profiles.&#10;• Only one VPN can run at a time, so this replaces any other VPN app." />
+                    <Label x:Name="AttributionLabel" Style="{StaticResource Muted}" FontSize="12"
+                           Text="Lists: HaGeZi DNS Blocklists (GPL-3.0), updated daily." />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

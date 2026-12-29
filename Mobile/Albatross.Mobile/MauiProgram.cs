@@ -29,6 +29,7 @@ public static class MauiProgram
 
         builder.Services.AddTransient<ScanPage>();
         builder.Services.AddTransient<HistoryPage>();
+        builder.Services.AddTransient<MonitorPage>();
         builder.Services.AddTransient<SettingsPage>();
 
         return builder.Build();

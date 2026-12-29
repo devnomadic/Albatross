@@ -32,6 +32,11 @@
     <Compile Include="../Services/WorkerInfo.cs" Link="Shared/WorkerInfo.cs" />
     <Compile Include="../Mobile/Albatross.Mobile/Services/QrPayload.cs" Link="Mobile/QrPayload.cs" />
     <Compile Include="../Mobile/Albatross.Mobile/Services/ScanReport.cs" Link="Mobile/ScanReport.cs" />
+    <!-- Connection monitor: list parsing/matching and the packet & DNS handling (the VPN service itself is Android-only) -->
+    <Compile Include="../Mobile/Albatross.Mobile/Services/Monitor/ThreatLists.cs" Link="Mobile/Monitor/ThreatLists.cs" />
+    <Compile Include="../Mobile/Albatross.Mobile/Services/Monitor/Packets.cs" Link="Mobile/Monitor/Packets.cs" />
+    <Compile Include="../Mobile/Albatross.Mobile/Services/Monitor/MonitorLog.cs" Link="Mobile/Monitor/MonitorLog.cs" />
+    <Compile Include="../Mobile/Albatross.Mobile/Services/Monitor/Socks5Gate.cs" Link="Mobile/Monitor/Socks5Gate.cs" />
   </ItemGroup>
 
 </Project>

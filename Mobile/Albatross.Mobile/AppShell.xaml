@@ -9,6 +9,8 @@
                       ContentTemplate="{DataTemplate pages:ScanPage}" Route="scan" />
         <ShellContent Title="History" Icon="tab_history.png"
                       ContentTemplate="{DataTemplate pages:HistoryPage}" Route="history" />
+        <ShellContent Title="Monitor" Icon="tab_monitor.png"
+                      ContentTemplate="{DataTemplate pages:MonitorPage}" Route="monitor" />
         <ShellContent Title="Settings" Icon="tab_settings.png"
                       ContentTemplate="{DataTemplate pages:SettingsPage}" Route="settings" />
     </TabBar>
