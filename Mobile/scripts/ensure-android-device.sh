@@ -46,9 +46,9 @@ if [[ "$FRESH" == 1 ]]; then
     done
   done
 
-  PHONES="$(connected | grep -v '^emulator-' || true)"
+  PHONES="$(connected | grep -v '^emulator-' | tr '\n' ' ' || true)"
   if [[ -n "$PHONES" ]]; then
-    echo "USB phone connected, using it: $(echo $PHONES)"
+    echo "USB phone connected, using it: $PHONES"
     exit 0
   fi
 else
