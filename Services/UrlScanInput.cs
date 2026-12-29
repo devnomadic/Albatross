@@ -18,6 +18,25 @@ namespace Albatross.Services
         private static readonly string[] BlockedHostSuffixes = { ".localhost", ".local", ".internal", ".intranet", ".lan", ".home", ".corp", ".arpa" };
 
         /// <summary>
+        /// Put in front of a URL to run a quick scan (no screenshot, browser checks or AI). No URL can start with it.
+        /// </summary>
+        public const char QuickScanPrefix = '!';
+
+        /// <summary>
+        /// Splits off the quick scan prefix, e.g. "!https://example.com" becomes "https://example.com".
+        /// </summary>
+        /// <param name="input">User input</param>
+        /// <param name="target">The input without the prefix, trimmed</param>
+        /// <returns>True when the prefix was present</returns>
+        public static bool TryStripQuickPrefix(string? input, out string target)
+        {
+            target = input?.Trim() ?? string.Empty;
+            if (!target.StartsWith(QuickScanPrefix)) return false;
+            target = target[1..].TrimStart();
+            return true;
+        }
+
+        /// <summary>
         /// True when the input is meant as a URL (has an http/https scheme), as opposed to an IP address.
         /// </summary>
         public static bool LooksLikeUrl(string? input)

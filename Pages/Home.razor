@@ -12,7 +12,6 @@
 
 <!-- External CSS and JS references -->
 <link rel="stylesheet" href="css/json-formatter.css">
-<script src="js/json-tree.js"></script>
 <script>
     // Force compact card headers after page load
     window.addEventListener('DOMContentLoaded', function() {
@@ -107,7 +106,7 @@
 <br><br>
 
 <input @bind="ipAddress" @bind:event="oninput" @onkeydown="OnInputKeyDown" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048"
-       placeholder="Enter a public IPv4/IPv6 address (ip;maxDays) or URL (http(s):)" class="ip-input form-control" />
+       placeholder="IP (ip;days) or URL (!url = quick scan)" class="ip-input form-control" />
 <button class="btn btn-primary" @onclick="SearchAsync" disabled="@IsBusy" title="Search: an IP address checks cloud ranges (plus reputation when enabled); a URL runs a security scan">
     <span class="oi oi-magnifying-glass"></span> Search
 </button>
@@ -153,6 +152,7 @@
                     <li><code>8.8.8.8;60</code> - Custom report age (60 days of history)</li>
                     <li><code>2001:4860:4860::8888</code> - IPv6 addresses supported</li>
                     <li><code>https://example.com/login</code> - URL security scan</li>
+                    <li><code>!https://example.com/login</code> - Quick URL scan: faster, without the screenshot, browser checks or AI</li>
                 </ul>
 
                 <h6>🌐 <strong>URL Scanning:</strong></h6>
@@ -350,7 +350,7 @@
                 <div class="bar4"></div>
                 <div class="bar5"></div>
             </div>
-            <small class="text-muted">Scanning URL (DNS, TLS, redirects, technologies, screenshot)... this can take up to 30 seconds</small>
+            <small class="text-muted">@(lastScanWasQuick ? "Quick scan (DNS, TLS, redirects, technologies)..." : "Scanning URL (DNS, TLS, redirects, technologies, screenshot)... this can take up to 30 seconds")</small>
         </div>
     }
 
@@ -402,7 +402,7 @@
                             }
                             else
                             {
-                                <div class="url-scan-placeholder">@(scan.Screenshot?.Error ?? "No screenshot available")</div>
+                                <div class="url-scan-placeholder">@(lastScanWasQuick ? "Skipped in a quick scan" : scan.Screenshot?.Error ?? "No screenshot available")</div>
                             }
                         </div>
 
@@ -456,7 +456,7 @@
                                     }
                                 </div>
                             }
-                            else if (enableAI && !string.IsNullOrEmpty(scan.AiAssessment?.Error))
+                            else if (enableAI && !lastScanWasQuick && !string.IsNullOrEmpty(scan.AiAssessment?.Error))
                             {
                                 <div class="url-scan-muted">AI assessment unavailable: @scan.AiAssessment!.Error</div>
                             }
@@ -473,6 +473,17 @@
                                     <span class="chip @(v.Value == true ? "chip-good" : v.Value == false ? "chip-off" : "chip-unknown")" title="@(v.Value == null ? "Not determined" : v.Value == true ? "Supported" : "Not supported")">@FormatHttpVersion(v.Key)</span>
                                 }
                             </div>
+                            @if (scan.Http?.Quic is { } quic)
+                            {
+                                <div class="url-scan-subtitle">QUIC (HTTP/3 connection)</div>
+                                <div class="chip-row">
+                                    <span class="chip @(quic.Status switch { "advertised" => "chip-good", "not-advertised" => "chip-off", _ => "chip-unknown" })" title="@quic.Detail">@(quic.Status switch { "advertised" => "Advertised ✓", "not-advertised" => "Not advertised", _ => "Unknown" })</span>
+                                </div>
+                                @if (!string.IsNullOrEmpty(quic.Detail))
+                                {
+                                    <div class="url-scan-muted url-scan-note">ℹ️ @quic.Detail</div>
+                                }
+                            }
                             <div class="url-scan-subtitle">TLS versions</div>
                             @if (scan.Tls?.Probed == true && scan.Tls.Versions != null)
                             {
@@ -489,9 +500,27 @@
                                     @if (!string.IsNullOrEmpty(scan.Tls.Alpn)) { <dt>ALPN</dt><dd>@scan.Tls.Alpn</dd> }
                                 </dl>
                             }
+                            else if (scan.Tls?.Tls13Evidence is { Length: > 0 } tls13Evidence)
+                            {
+                                <div class="chip-row">
+                                    <span class="chip chip-good" title="@tls13Evidence">TLS 1.3 ✓</span>
+                                </div>
+                                <div class="url-scan-muted url-scan-note" title="@scan.Tls.Error">@(scan.Tls.BehindCloudflare ? "☁️ " : "ℹ️ ")@tls13Evidence. Other versions couldn't be tested@(scan.Tls.BehindCloudflare ? " because the site is behind Cloudflare" : "").</div>
+                            }
                             else
                             {
                                 <div class="url-scan-muted url-scan-note">@(scan.Tls?.BehindCloudflare == true ? "☁️ " : "ℹ️ ")@(scan.Tls?.Error ?? "TLS not probed")</div>
+                            }
+                            @if (scan.Tls?.PostQuantum is { } pq)
+                            {
+                                <div class="url-scan-subtitle">Post-quantum key exchange</div>
+                                <div class="chip-row">
+                                    <span class="chip @(pq.Status switch { "supported" or "likely" => "chip-good", "not-supported" => "chip-off", _ => "chip-unknown" })" title="@pq.Detail">@(pq.Status switch { "supported" => $"{pq.Group ?? "Supported"} ✓", "likely" => "Likely supported", "not-supported" => "Not supported", _ => "Unknown" })</span>
+                                </div>
+                                @if (pq.Status != "supported" && !string.IsNullOrEmpty(pq.Detail))
+                                {
+                                    <div class="url-scan-muted url-scan-note">ℹ️ @pq.Detail</div>
+                                }
                             }
                             <dl class="url-scan-kv">
                                 <dt>HTTP→HTTPS</dt>
@@ -511,7 +540,7 @@
                                     <dt>Signature</dt><dd>@cert.SignatureAlgorithm</dd>
                                     <dt>Hostname</dt><dd>@(cert.HostnameMatch == true ? "✓ matches" : cert.HostnameMatch == false ? "✗ mismatch" : "n/a")@(cert.SelfSigned ? " · self-signed" : "")</dd>
                                     @if (cert.ChainLength.HasValue) { <dt>Chain</dt><dd>@cert.ChainLength certificate(s)</dd> }
-                                    <dt>Source</dt><dd>@(cert.Source == "certificate-transparency" ? "Certificate Transparency logs" : "Live TLS handshake")</dd>
+                                    <dt>Source</dt><dd>@(cert.Source switch { "certificate-transparency" => "Certificate Transparency logs", _ => "Live TLS handshake" })</dd>
                                     @if (cert.SubjectAltNames?.Any() == true)
                                     {
                                         <dt>SANs</dt><dd>@string.Join(", ", cert.SubjectAltNames.Take(6))@(cert.SubjectAltNames.Count > 6 ? $" +{cert.SubjectAltNames.Count - 6} more" : "")</dd>
@@ -1018,6 +1047,7 @@
     private bool jsonTreeNeedsRender = false; // Set when formattedJson changes or the panel is (re)shown; guards OnAfterRenderAsync so unrelated re-renders (e.g. Expand All/Collapse All clicks) don't rebuild the tree DOM and wipe out collapsed state
     private bool worldMapNeedsRender = false; // Set when the summary section is re-shown, since the map's container div is destroyed/recreated by the @if block
     private bool enableAI = true; // Default to AI enabled
+    private bool lastScanWasQuick = false; // the result on screen came from a quick scan (! before the URL): no browser or AI
     private bool enableReputation = true; // Default: IP searches include the reputation check
     private bool isScanningUrl = false;
     private bool showScreenshotViewer = false;
@@ -1278,10 +1308,16 @@
     {
         get
         {
-            var input = ipAddress?.Trim() ?? string.Empty;
-            if (input.Length == 0) return "Enter an IP address or a URL";
-            if (UrlScanInput.LooksLikeUrl(input)) return "URL → security scan" + (enableAI ? " with AI assessment" : "");
+            var quick = UrlScanInput.TryStripQuickPrefix(ipAddress, out var input);
+            if (input.Length == 0) return quick ? "Quick scan: enter a URL after the !" : "Enter an IP address or a URL";
+            if (UrlScanInput.LooksLikeUrl(input))
+            {
+                return quick
+                    ? "URL → quick security scan (no screenshot or AI)"
+                    : "URL → security scan" + (enableAI ? " with AI assessment" : "") + ". Put ! in front for a quick scan";
+            }
             if (UrlScanInput.LooksLikeBareDomain(input)) return $"Looks like a domain. Add https:// to scan it as a URL";
+            if (quick) return "! is for quick URL scans, for example !https://example.com";
             if (IsValidIPAddress(input))
             {
                 var reputation = enableReputation || input.Contains(';');
@@ -1338,16 +1374,18 @@
     {
         if (IsBusy) return;
 
-        if (UrlScanInput.LooksLikeUrl(ipAddress))
+        var quick = UrlScanInput.TryStripQuickPrefix(ipAddress, out var input);
+        if (UrlScanInput.LooksLikeUrl(input))
         {
             await ScanUrlAsync();
             return;
         }
 
-        if (!IsValidIPAddress(ipAddress))
+        if (quick || !IsValidIPAddress(ipAddress))
         {
-            statusMessage = UrlScanInput.LooksLikeBareDomain(ipAddress)
-                ? $"To scan a website, enter it as a URL, for example https://{ipAddress.Trim()}"
+            statusMessage = UrlScanInput.LooksLikeBareDomain(input)
+                ? $"To scan a website, enter it as a URL, for example {(quick ? "!" : "")}https://{input}"
+                : quick ? "! is for quick URL scans, for example !https://example.com"
                 : "Enter a valid public IPv4/IPv6 address or an http(s) URL (private/reserved ranges are not allowed).";
             return;
         }
@@ -1392,13 +1430,15 @@
     /// </summary>
     private async Task ScanUrlAsync()
     {
-        if (!UrlScanInput.TryValidate(ipAddress, out var normalizedUrl, out var validationError))
+        var quick = UrlScanInput.TryStripQuickPrefix(ipAddress, out var target);
+        if (!UrlScanInput.TryValidate(target, out var normalizedUrl, out var validationError))
         {
             statusMessage = validationError;
             return;
         }
 
         isScanningUrl = true;
+        lastScanWasQuick = quick;
         statusMessage = $"Scanning {normalizedUrl}...";
         urlScanResult = null;
         showScreenshotViewer = false;
@@ -1413,14 +1453,14 @@
 
         try
         {
-            urlScanResult = await AbuseIPDBService.ScanUrlAsync(normalizedUrl, enableAI);
+            urlScanResult = await AbuseIPDBService.ScanUrlAsync(normalizedUrl, enableAI && !lastScanWasQuick, screenshot: !lastScanWasQuick);
             formattedJson = BuildUrlScanJsonForDisplay(urlScanResult.RawJson);
 
             var counts = urlScanResult.Response.Summary?.FindingCounts;
             var total = counts?.Values.Sum() ?? 0;
             statusMessage = urlScanResult.Response.ScanBlocked?.Blocked == true
                 ? $"URL scan completed, but {urlScanResult.Response.ScanBlocked.Provider} {(urlScanResult.Response.ScanBlocked.Kind == "challenge" ? "challenged" : "blocked")} the scanner. See the warning below."
-                : $"URL scan completed: {total} finding(s), risk level {urlScanResult.Response.Summary?.RiskLevel ?? "unknown"}.";
+                : $"{(lastScanWasQuick ? "Quick URL scan" : "URL scan")} completed: {total} finding(s), risk level {urlScanResult.Response.Summary?.RiskLevel ?? "unknown"}.";
             jsonTreeNeedsRender = true;
         }
         catch (Exception ex)
@@ -1600,9 +1640,9 @@
     private RenderFragment JsonCard(string title) => __builder =>
     {
             <div class="card">            
-                <div class="card-header d-flex justify-content-between align-items-center" style="padding: 0.25rem 1rem !important; min-height: 32px !important; height: 32px !important; max-height: 32px !important; box-sizing: border-box !important; overflow: hidden !important;">
-                    <h5 style="margin: 0 !important; padding: 0 !important; font-size: 0.9rem !important; line-height: 1.1 !important; font-weight: 500 !important;">@title</h5>
-                    <div class="d-flex align-items-center">
+                <div class="json-card-header">
+                    <h5>@title</h5>
+                    <div class="json-card-actions">
                         <button class="btn btn-sm btn-outline-secondary json-toggle-btn" @onclick="ToggleSummaryDisplay" title="@(showSummary ? "Hide the summary above" : "Show the summary above")">
                             @(showSummary ? "▲ Hide Summary" : "▼ Show Summary")
                         </button>
@@ -1835,7 +1875,7 @@
                     {
                         foreach (var prefix in value.properties.addressPrefixes)
                         {
-                            if (IsIpInRange(enteredIp, prefix) && !string.IsNullOrEmpty(value.name))
+                            if (IpRange.Contains(enteredIp, prefix) && !string.IsNullOrEmpty(value.name))
                             {
                                 var match = new CloudMatch
                                 {
@@ -1875,7 +1915,7 @@
                 {
                     if (!string.IsNullOrEmpty(prefix.ip_prefix) && !string.IsNullOrEmpty(prefix.service))
                     {
-                        if (IsIpInRange(enteredIp, prefix.ip_prefix))
+                        if (IpRange.Contains(enteredIp, prefix.ip_prefix))
                         {
                             string serviceInfo = $"{prefix.service} ({prefix.region})";
                             var match = new CloudMatch
@@ -1900,7 +1940,7 @@
                 {
                     if (!string.IsNullOrEmpty(prefix.ipv6_prefix) && !string.IsNullOrEmpty(prefix.service))
                     {
-                        if (IsIpInRange(enteredIp, prefix.ipv6_prefix))
+                        if (IpRange.Contains(enteredIp, prefix.ipv6_prefix))
                         {
                             string serviceInfo = $"{prefix.service} ({prefix.region})";
                             var match = new CloudMatch
@@ -1939,7 +1979,7 @@
                     string? ipRange = prefix.ipv4Prefix ?? prefix.ipv6Prefix;
                     if (!string.IsNullOrEmpty(ipRange) && !string.IsNullOrEmpty(prefix.service))
                     {
-                        if (IsIpInRange(enteredIp, ipRange))
+                        if (IpRange.Contains(enteredIp, ipRange))
                         {
                             string serviceInfo = $"{prefix.service} ({prefix.scope ?? "Global"})";
                             var match = new CloudMatch
@@ -1981,7 +2021,7 @@
                     {
                         if (!string.IsNullOrEmpty(cidrInfo.cidr) && cidrInfo.tags != null && cidrInfo.tags.Any())
                         {
-                            if (IsIpInRange(enteredIp, cidrInfo.cidr))
+                            if (IpRange.Contains(enteredIp, cidrInfo.cidr))
                             {
                                 string serviceInfo = $"{string.Join(", ", cidrInfo.tags)} ({region.region})";
                                 var match = new CloudMatch
@@ -2151,62 +2191,6 @@
             return false;
 
         return true;
-    }
-
-    private bool IsIpInRange(IPAddress ip, string cidrRange)
-    {
-        try
-        {
-            // Split CIDR range into IP and prefix length
-            string[] parts = cidrRange.Split('/');
-            if (parts.Length != 2)
-                return false;
-
-            IPAddress networkAddress = IPAddress.Parse(parts[0]);
-            int prefixLength = int.Parse(parts[1]);
-
-            // Convert IP addresses to bytes for comparison
-            byte[] ipBytes = ip.GetAddressBytes();
-            byte[] networkBytes = networkAddress.GetAddressBytes();
-
-            // Check if both IPs are the same version (IPv4 = 4 bytes, IPv6 = 16 bytes)
-            if (ipBytes.Length != networkBytes.Length)
-                return false;
-
-            // Validate prefix length based on IP version
-            int maxPrefixLength = ipBytes.Length * 8; // 32 for IPv4, 128 for IPv6
-            if (prefixLength < 0 || prefixLength > maxPrefixLength)
-                return false;
-
-            // Calculate the number of full bytes and remaining bits to compare
-            int numBytes = prefixLength / 8;
-            int remainingBits = prefixLength % 8;
-
-            // Compare full bytes
-            for (int i = 0; i < numBytes && i < ipBytes.Length; i++)
-            {
-                if (ipBytes[i] != networkBytes[i])
-                    return false;
-            }
-
-            // Compare remaining bits in the next byte (if any)
-            if (remainingBits > 0 && numBytes < ipBytes.Length)
-            {
-                // Create a mask for the remaining bits
-                // For example, if remainingBits = 5, mask = 11111000 = 0xF8
-                int mask = (0xFF << (8 - remainingBits)) & 0xFF;
-                
-                if ((ipBytes[numBytes] & mask) != (networkBytes[numBytes] & mask))
-                    return false;
-            }
-
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error in IsIpInRange for CIDR '{cidrRange}': {ex.Message}");
-            return false;
-        }
     }
 
     private string GetScoreClass(int score)

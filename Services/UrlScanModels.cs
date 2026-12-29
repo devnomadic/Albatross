@@ -89,10 +89,19 @@ namespace Albatross.Services
     public class UrlScanHttp
     {
         [JsonPropertyName("versions")] public Dictionary<string, bool?>? Versions { get; set; }
+        [JsonPropertyName("quic")] public UrlScanQuic? Quic { get; set; }
         [JsonPropertyName("evidence")] public List<string>? Evidence { get; set; }
         [JsonPropertyName("httpsEnforcement")] public UrlScanHttpsEnforcement? HttpsEnforcement { get; set; }
         [JsonPropertyName("headers")] public Dictionary<string, string>? Headers { get; set; }
         [JsonPropertyName("securityHeaders")] public List<UrlScanSecurityHeader>? SecurityHeaders { get; set; }
+    }
+
+    public class UrlScanQuic
+    {
+        /// <summary>advertised, not-advertised or unknown</summary>
+        [JsonPropertyName("status")] public string? Status { get; set; }
+        [JsonPropertyName("advertisedBy")] public List<string>? AdvertisedBy { get; set; }
+        [JsonPropertyName("detail")] public string? Detail { get; set; }
     }
 
     public class UrlScanHttpsEnforcement
@@ -313,6 +322,19 @@ namespace Albatross.Services
         [JsonPropertyName("chain")] public List<UrlScanChainCert>? Chain { get; set; }
         [JsonPropertyName("certificateNote")] public string? CertificateNote { get; set; }
         [JsonPropertyName("behindCloudflare")] public bool BehindCloudflare { get; set; }
+        [JsonPropertyName("postQuantum")] public UrlScanPostQuantum? PostQuantum { get; set; }
+        /// <summary>Why TLS 1.3 is known to be supported when the versions could not be probed directly</summary>
+        [JsonPropertyName("tls13Evidence")] public string? Tls13Evidence { get; set; }
+    }
+
+    public class UrlScanPostQuantum
+    {
+        /// <summary>supported, likely (inferred, not tested), not-supported or unknown</summary>
+        [JsonPropertyName("status")] public string? Status { get; set; }
+        [JsonPropertyName("group")] public string? Group { get; set; }
+        /// <summary>tls-probe, cloudflare-default, or null when it could not be tested</summary>
+        [JsonPropertyName("source")] public string? Source { get; set; }
+        [JsonPropertyName("detail")] public string? Detail { get; set; }
     }
 
     public class UrlScanCertificate

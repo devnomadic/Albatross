@@ -176,6 +176,12 @@ namespace Albatross.Mobile.Services
                 facts.Add(new FactRow("Encryption", "None (plain HTTP)", Warning: true));
             }
 
+            // Information only: plenty of sites don't support it yet, so it is never a warning
+            var postQuantum = r.Tls?.PostQuantum;
+            if (postQuantum?.Status == "supported") facts.Add(new FactRow("Post-quantum encryption", "Supported"));
+            else if (postQuantum?.Status == "likely") facts.Add(new FactRow("Post-quantum encryption", "Likely supported"));
+            else if (postQuantum?.Status == "not-supported") facts.Add(new FactRow("Post-quantum encryption", "Not supported"));
+
             var ip = r.Network?.Ips?.FirstOrDefault(i => !string.IsNullOrEmpty(i.AsnOrg ?? i.AsnName));
             if (ip is not null)
             {

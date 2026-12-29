@@ -6,34 +6,42 @@ body:has(.api-json-page) {
     font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
 }
 
-.api-json-page pre {
-    margin: 0;
+/* The page is always dark, so the JSON tree uses these colours in both themes */
+.api-json-page .json-tree-container {
+    --alb-json-text: #d4d4d4;
+    --alb-json-key: #9cdcfe;
+    --alb-json-string: #ce9178;
+    --alb-json-number: #b5cea8;
+    --alb-json-boolean: #569cd6;
+    --alb-json-punctuation: #d4d4d4;
+    --alb-json-summary: #a0a0a0;
+    color: var(--alb-json-text);
     padding: 20px;
     background-color: #1e1e1e;
-    color: #d4d4d4;
-    font-size: 14px;
-    line-height: 1.5;
-    overflow-x: auto;
-    border: none;
 }
 
-.api-json-page .hljs {
-    background: #1e1e1e;
-    color: #dcdcdc;
+/* Otherwise the page area shrinks to fit the JSON and jumps about as nodes are collapsed */
+.content:has(> .api-json-page) {
+    width: 100%;
 }
 
-.api-json-page .hljs-attr {
-    color: #9cdcfe;
-}
+/* Phones: give the JSON as much of the width as possible */
+@media (max-width: 767px) {
+    body:has(.api-json-page) {
+        padding: 0;
+    }
 
-.api-json-page .hljs-string {
-    color: #ce9178;
-}
+    .content:has(> .api-json-page) {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
 
-.api-json-page .hljs-number {
-    color: #b5cea8;
-}
+    .api-json-page .json-tree-container {
+        padding: 3.5rem 0.75rem 0.75rem; /* room for the theme switch at the top */
+        font-size: 0.8rem;
+    }
 
-.api-json-page .hljs-literal {
-    color: #569cd6;
+    .api-json-page .json-tree-children {
+        padding-left: 0.75rem;
+    }
 }

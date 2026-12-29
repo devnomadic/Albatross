@@ -7,6 +7,7 @@
  *   - Redirect chain (manual hop-by-hop following, downgrade + cross-domain detection)
  *   - HTTP protocol support (HTTP/1.1, HTTP/2 via TLS ALPN + DNS HTTPS record, HTTP/3 via Alt-Svc + DNS HTTPS record)
  *   - TLS protocol support (raw ClientHello probes for TLS 1.0 / 1.1 / 1.2 / 1.3) and leaf certificate details
+ *   - Post-quantum key exchange support (ClientHello probe offering only post-quantum groups)
  *   - Domain registration data (RDAP: creation/expiry date, registrar, age)
  *   - DNS (A/AAAA/CNAME/NS/MX/CAA/HTTPS, SPF, DMARC, DNSSEC)
  *   - Hosting network (ASN via Cloudflare Radar, abuse score via AbuseIPDB) and CDN detection
@@ -206,18 +207,41 @@ export function isPublicIp(ip) {
     return true;
   }
 
-  if (addr.includes(':')) {
-    if (addr === '::' || addr === '::1') return false;
-    if (/^::ffff:/.test(addr)) return isPublicIp(addr.substring(7));
-    if (/^fe[89ab]/.test(addr)) return false; // link-local fe80::/10
-    if (/^f[cd]/.test(addr)) return false; // unique local fc00::/7
-    if (/^ff/.test(addr)) return false; // multicast
-    if (/^2001:0?db8:/.test(addr)) return false; // documentation
-    if (/^64:ff9b:/.test(addr)) return false; // NAT64
-    return true;
-  }
+  const groups = parseIpv6(addr);
+  if (!groups) return false;
 
-  return false;
+  // IPv4 address written as IPv6 (::ffff:127.0.0.1, which URL parsing turns into ::ffff:7f00:1)
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) return isPublicIp(embeddedIpv4(groups, 6));
+  // Only 2000::/3 is public. This leaves out loopback, link-local, unique local, multicast and NAT64
+  if ((groups[0] & 0xe000) !== 0x2000) return false;
+  if (groups[0] === 0x2001 && groups[1] === 0xdb8) return false; // documentation
+  if (groups[0] === 0x2002) return isPublicIp(embeddedIpv4(groups, 1)); // 6to4 carries an IPv4 address
+  return true;
+}
+
+/** The IPv4 address held in two of the groups returned by parseIpv6 */
+function embeddedIpv4(groups, index) {
+  return [groups[index], groups[index + 1]].flatMap((g) => [g >> 8, g & 0xff]).join('.');
+}
+
+/**
+ * Splits an IPv6 address into its eight 16-bit groups, or returns null when it is not valid.
+ */
+function parseIpv6(ip) {
+  // A trailing IPv4 part (::ffff:1.2.3.4) becomes two hex groups
+  const text = ip.toLowerCase().replace(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/, (match, ...parts) => {
+    const [a, b, c, d] = parts.slice(0, 4).map(Number);
+    return Math.max(a, b, c, d) > 255 ? match : `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  });
+
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const [head, tail] = halves.map((half) => (half ? half.split(':') : []));
+  const missing = 8 - head.length - (tail?.length ?? 0);
+  if (tail ? missing < 1 : missing !== 0) return null;
+
+  const groups = [...head, ...new Array(missing).fill('0'), ...(tail ?? [])];
+  return groups.every((g) => /^[0-9a-f]{1,4}$/.test(g)) ? groups.map((g) => Number.parseInt(g, 16)) : null;
 }
 
 /**
@@ -1586,6 +1610,9 @@ const TLS12_CIPHERS = [0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc023, 0
 const LEGACY_CIPHERS = [0xc009, 0xc013, 0xc00a, 0xc014, 0x0033, 0x0039, 0x002f, 0x0035, 0x000a, 0x00ff];
 const TLS13_CIPHERS = [0x1301, 0x1302, 0x1303, ...TLS12_CIPHERS.slice(0, 6)];
 
+// Hybrid post-quantum key exchange groups (ML-KEM combined with a classical curve)
+const PQ_GROUPS = { 0x11ec: 'X25519MLKEM768', 0x11eb: 'SecP256r1MLKEM768', 0x11ed: 'SecP384r1MLKEM1024' };
+
 const u8 = (n) => [n & 0xff];
 const u16 = (n) => [(n >> 8) & 0xff, n & 0xff];
 const u24 = (n) => [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
@@ -1593,7 +1620,12 @@ const withU8Len = (bytes) => [...u8(bytes.length), ...bytes];
 const withU16Len = (bytes) => [...u16(bytes.length), ...bytes];
 const extension = (type, data) => [...u16(type), ...withU16Len(data)];
 
-export function buildClientHello(hostname, versionKey) {
+/**
+ * @param {boolean} [options.postQuantum] - TLS 1.3 only: offer nothing but post-quantum groups. The key_share
+ *   is left empty, which makes a supporting server name its chosen group in a HelloRetryRequest (RFC 8446
+ *   section 4.2.8), so no ML-KEM key has to be generated here.
+ */
+export function buildClientHello(hostname, versionKey, { postQuantum = false } = {}) {
   const isTls13 = versionKey === 'tls1_3';
   const clientVersion = isTls13 ? 0x0303 : TLS_VERSION_CODES[versionKey];
   const random = [...crypto.getRandomValues(new Uint8Array(32))];
@@ -1605,7 +1637,8 @@ export function buildClientHello(hostname, versionKey) {
   if (!isIpLiteral(hostname)) {
     extensions.push(...extension(0x0000, withU16Len([0x00, ...withU16Len(nameBytes)])));
   }
-  extensions.push(...extension(0x000a, withU16Len([...u16(0x001d), ...u16(0x0017), ...u16(0x0018)]))); // supported_groups
+  const groups = postQuantum ? Object.keys(PQ_GROUPS).map(Number) : [0x001d, 0x0017, 0x0018];
+  extensions.push(...extension(0x000a, withU16Len(groups.flatMap(u16)))); // supported_groups
   extensions.push(...extension(0x000b, withU8Len([0x00]))); // ec_point_formats
   if (versionKey === 'tls1_2' || isTls13) {
     const sigAlgs = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601, 0x0201, 0x0203];
@@ -1615,8 +1648,8 @@ export function buildClientHello(hostname, versionKey) {
   }
   if (isTls13) {
     extensions.push(...extension(0x002b, withU8Len(u16(0x0304)))); // supported_versions: TLS 1.3 only
-    const keyShare = [...u16(0x001d), ...withU16Len([...crypto.getRandomValues(new Uint8Array(32))])];
-    extensions.push(...extension(0x0033, withU16Len(keyShare))); // key_share (x25519)
+    const keyShare = postQuantum ? [] : [...u16(0x001d), ...withU16Len([...crypto.getRandomValues(new Uint8Array(32))])];
+    extensions.push(...extension(0x0033, withU16Len(keyShare))); // key_share (x25519, or none for the post-quantum probe)
     extensions.push(...extension(0x002d, withU8Len([0x01]))); // psk_key_exchange_modes
   }
   extensions.push(...extension(0xff01, [0x00])); // renegotiation_info
@@ -1645,6 +1678,7 @@ function parseServerHello(body) {
   p += 3; // cipher + compression
   let selectedVersion = null;
   let alpn = null;
+  let group = null;
   if (p + 2 <= body.length) {
     const extEnd = p + 2 + ((body[p] << 8) | body[p + 1]);
     p += 2;
@@ -1653,6 +1687,7 @@ function parseServerHello(body) {
       const len = (body[p + 2] << 8) | body[p + 3];
       const data = body.subarray(p + 4, p + 4 + len);
       if (type === 0x002b && len >= 2) selectedVersion = (data[0] << 8) | data[1];
+      if (type === 0x0033 && len >= 2) group = (data[0] << 8) | data[1];
       if (type === 0x0010 && len >= 3) alpn = new TextDecoder().decode(data.subarray(3, 3 + data[2]));
       p += 4 + len;
     }
@@ -1661,6 +1696,7 @@ function parseServerHello(body) {
     version: selectedVersion || legacyVersion,
     cipher,
     alpn,
+    group,
     helloRetryRequest: random === HRR_RANDOM
   };
 }
@@ -1677,7 +1713,7 @@ function parseCertificateMessage(body) {
   return certs;
 }
 
-async function tlsHandshakeProbe(connect, hostname, port, versionKey) {
+async function tlsHandshakeProbe(connect, hostname, port, versionKey, helloOptions) {
   // Hard cap covering the TCP connect too: a filtered port can otherwise hang until the OS connect timeout
   let socket;
   let timer;
@@ -1687,7 +1723,7 @@ async function tlsHandshakeProbe(connect, hostname, port, versionKey) {
       resolve({ version: versionKey, supported: false, error: `No TLS response on port ${port} within ${SCAN_LIMITS.tlsTimeoutMs / 1000}s (port closed or filtered)` });
     }, SCAN_LIMITS.tlsTimeoutMs);
   });
-  const probe = runTlsHandshakeProbe(connect, hostname, port, versionKey, (s) => { socket = s; });
+  const probe = runTlsHandshakeProbe(connect, hostname, port, versionKey, (s) => { socket = s; }, helloOptions);
   try {
     return await Promise.race([probe, timeout]);
   } finally {
@@ -1695,7 +1731,7 @@ async function tlsHandshakeProbe(connect, hostname, port, versionKey) {
   }
 }
 
-async function runTlsHandshakeProbe(connect, hostname, port, versionKey, onSocket) {
+async function runTlsHandshakeProbe(connect, hostname, port, versionKey, onSocket, helloOptions) {
   const result = { version: versionKey, supported: false };
   let socket;
   try {
@@ -1703,7 +1739,7 @@ async function runTlsHandshakeProbe(connect, hostname, port, versionKey, onSocke
     onSocket(socket);
     if (socket.opened) await socket.opened; // surfaces connect failures as a clear error instead of a cancelled stream
     const writer = socket.writable.getWriter();
-    await writer.write(buildClientHello(hostname, versionKey));
+    await writer.write(buildClientHello(hostname, versionKey, helloOptions));
     writer.releaseLock();
 
     const reader = socket.readable.getReader();
@@ -1750,6 +1786,7 @@ async function runTlsHandshakeProbe(connect, hostname, port, versionKey, onSocke
               result.supported = hello.version === TLS_VERSION_CODES[versionKey];
               result.cipherSuite = CIPHER_NAMES[hello.cipher] || `0x${hello.cipher.toString(16).padStart(4, '0')}`;
               result.alpn = hello.alpn;
+              result.group = hello.group;
               result.helloRetryRequest = hello.helloRetryRequest;
               if (hello.version === 0x0304 || !result.supported) done = true; // rest of TLS 1.3 handshake is encrypted
             } else if (msgType === 11) {
@@ -1790,6 +1827,99 @@ function describeTlsProbeError(err, port) {
   return message || `No TLS response on port ${port}`;
 }
 
+/**
+ * Ask the server for a post-quantum key exchange directly, offering no other kind.
+ * `tls13` is the result of the ordinary TLS 1.3 probe.
+ */
+async function probePostQuantum(connect, hostname, port, tls13) {
+  const source = 'tls-probe';
+  if (!tls13.supported) {
+    if (tls13.negotiatedVersion || tls13.alert?.description === 70) {
+      return { status: 'not-supported', source, detail: 'Post-quantum key exchange needs TLS 1.3, which the server does not support' };
+    }
+    if (!tls13.alert) return { status: 'unknown', source, detail: 'The server did not answer the TLS 1.3 probe' };
+  }
+  const probe = await tlsHandshakeProbe(connect, hostname, port, 'tls1_3', { postQuantum: true });
+  if (probe.supported && PQ_GROUPS[probe.group]) {
+    return { status: 'supported', group: PQ_GROUPS[probe.group], source, detail: 'The server accepted a post-quantum key exchange' };
+  }
+  // handshake_failure / insufficient_security: nothing in common with the groups offered. If the ordinary
+  // probe was refused as well, the cause may be something else, so that proves nothing
+  if (tls13.supported && [40, 71].includes(probe.alert?.description)) {
+    return { status: 'not-supported', source, detail: 'The server refused a post-quantum-only connection' };
+  }
+  return { status: 'unknown', source, detail: 'The server gave no clear answer to the post-quantum probe' };
+}
+
+// The TLS connections, certificates and QUIC use seen by the rendering browser are deliberately not reported:
+// Browser Rendering sends its traffic through an intercepting proxy, so they describe the proxy, not the site.
+
+/**
+ * The post-quantum result when the server could not be probed directly.
+ * Cloudflare enables X25519MLKEM768 by default for the sites it serves over TLS 1.3, so that is reported as
+ * "likely" rather than "supported": it is inferred, not tested.
+ */
+function postQuantumFallback(behindCloudflare, hasTls13) {
+  if (behindCloudflare && hasTls13) {
+    return {
+      status: 'likely',
+      group: null,
+      source: 'cloudflare-default',
+      detail: 'Cloudflare enables post-quantum key exchange by default for sites using TLS 1.3. Not tested directly, because Workers cannot probe Cloudflare addresses'
+    };
+  }
+  return {
+    status: 'unknown',
+    group: null,
+    source: null,
+    detail: behindCloudflare
+      ? 'Not tested: Workers cannot probe Cloudflare addresses, and there was no sign that the site uses TLS 1.3'
+      : 'The key exchange could not be tested for this site'
+  };
+}
+
+/**
+ * The host and port that serve a URL's HTTPS traffic. Plain http:// on the default port counts as 443,
+ * so a site that upgrades visitors to HTTPS is still the same site.
+ */
+function httpsEndpoint(urlString) {
+  try {
+    const url = new URL(urlString);
+    return `${url.hostname}:${url.port || 443}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The headers the browser received, but only if it ended up on the same site as the scanner's own request.
+ * The two can be redirected differently, and another host or port says nothing about this one.
+ */
+function browserHeadersFor(screenshot, finalUrl) {
+  const endpoint = httpsEndpoint(screenshot.finalUrl);
+  return endpoint && endpoint === httpsEndpoint(finalUrl) ? screenshot._mainHeaders : null;
+}
+
+/** The scanner and the browser can be offered different things, so both Alt-Svc headers count */
+function mergeAltSvc(...values) {
+  return [...new Set(values.filter(Boolean))].join(', ');
+}
+
+/**
+ * QUIC (HTTP/3) support, as advertised by the site. Workers cannot send UDP, so it is not tested.
+ * @param {boolean} options.responded - whether any response headers were seen
+ */
+function describeQuic({ altSvc, dnsAlpn, responded }) {
+  const advertisedBy = [
+    ...(/\bh3(-\d+)?=/.test(altSvc || '') ? ['Alt-Svc header'] : []),
+    ...(dnsAlpn?.some((p) => /^h3/.test(p)) ? ['DNS HTTPS record'] : [])
+  ];
+  if (advertisedBy.length) return { status: 'advertised', advertisedBy, detail: `Offered in the ${advertisedBy.join(' and ')}` };
+  return responded
+    ? { status: 'not-advertised', advertisedBy, detail: 'The site does not offer HTTP/3' }
+    : { status: 'unknown', advertisedBy, detail: 'The site did not respond, so QUIC support could not be checked' };
+}
+
 async function probeTls(connect, hostname, port, { skipReason } = {}) {
   if (skipReason) {
     return { probed: false, error: skipReason };
@@ -1812,6 +1942,8 @@ async function probeTls(connect, hostname, port, { skipReason } = {}) {
     };
   }
 
+  const postQuantum = await probePostQuantum(connect, hostname, port, byKey.tls1_3);
+
   const certSource = byKey.tls1_2.certificates?.length ? byKey.tls1_2 : byKey.tls1_1.certificates?.length ? byKey.tls1_1 : byKey.tls1_0;
   let certificate = null;
   let chain = [];
@@ -1826,10 +1958,15 @@ async function probeTls(connect, hostname, port, { skipReason } = {}) {
 
   return {
     probed: true,
-    versions: Object.fromEntries(keys.map((k) => [k, byKey[k].supported])),
+    versions: {
+      ...Object.fromEntries(keys.map((k) => [k, byKey[k].supported])),
+      // A server that insists on post-quantum refuses the ordinary probe, but it does support TLS 1.3
+      tls1_3: byKey.tls1_3.supported || postQuantum.status === 'supported'
+    },
     preferredCipher: byKey.tls1_3.supported ? byKey.tls1_3.cipherSuite : byKey.tls1_2.cipherSuite || null,
     tls12Cipher: byKey.tls1_2.supported ? byKey.tls1_2.cipherSuite : null,
     alpn: byKey.tls1_2.alpn || null,
+    postQuantum,
     certificate,
     chain: chain.slice(1).map((c) => ({ subject: c.subject?.CN || c.subjectString, issuer: c.issuer?.CN || c.issuerString, validTo: c.validTo })),
     certificateNote: certificate ? null : 'Server only accepts TLS 1.3, where the certificate is encrypted; certificate details unavailable from the probe',
@@ -1853,12 +1990,9 @@ const CLOUDFLARE_RANGES = [
 
 function ipToBigInt(ip) {
   if (ip.includes(':')) {
-    const [head, tail = ''] = ip.toLowerCase().split('::');
-    const h = head ? head.split(':') : [];
-    const t = tail ? tail.split(':') : [];
-    const groups = ip.includes('::') ? [...h, ...Array(8 - h.length - t.length).fill('0'), ...t] : h;
-    if (groups.length !== 8) return null;
-    return { value: groups.reduce((acc, g) => (acc << 16n) + BigInt(Number.parseInt(g || '0', 16)), 0n), bits: 128 };
+    const groups = parseIpv6(ip);
+    if (!groups) return null;
+    return { value: groups.reduce((acc, g) => (acc << 16n) + BigInt(g), 0n), bits: 128 };
   }
   const parts = ip.split('.').map(Number);
   if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
@@ -2314,7 +2448,11 @@ async function renderPage(puppeteer, env, url, targetDomain, holder) {
       if (responses.size >= 400 || !/^https?:/i.test(resUrl)) return;
       const headers = res.headers();
       let remoteIp = null;
-      try { remoteIp = res.remoteAddress()?.ip || null; } catch { /* ignore */ }
+      try {
+        // Browser Rendering's proxy can make every resource appear to come from a loopback address
+        const ip = res.remoteAddress()?.ip?.replace(/^\[|\]$/g, '');
+        if (ip && isPublicIp(ip)) remoteIp = ip;
+      } catch { /* ignore */ }
       const meta = {
         status: res.status(),
         mimeType: (headers['content-type'] || '').split(';')[0].trim() || null,
@@ -3545,7 +3683,7 @@ async function runAiAssessment(env, model, report) {
     url: report.target.url,
     finalUrl: report.summary.finalUrl,
     redirects: report.redirects.chain.map((h) => `${h.statusCode} ${h.url}`),
-    tls: report.tls.probed ? report.tls.versions : report.tls.error,
+    tls: report.tls.probed ? report.tls.versions : report.tls.tls13Evidence ? `TLS 1.3 supported (${report.tls.tls13Evidence}); other versions not tested` : report.tls.error,
     certificate: report.tls.certificate ? { issuer: report.tls.certificate.issuer?.O || report.tls.certificate.issuer?.CN, daysRemaining: report.tls.certificate.daysRemaining } : null,
     domainAgeDays: report.domain.registration?.ageDays ?? null,
     registrar: report.domain.registration?.registrar ?? null,
@@ -3673,8 +3811,9 @@ export async function runUrlScan(rawTarget, options = {}) {
     wantScreenshot ? captureScreenshot(options.puppeteer, options.env, target.href, registrableDomain) : Promise.resolve({ success: false, error: 'Screenshot not requested' })
   ]);
 
-  // Certificate fallback from Certificate Transparency when the live handshake could not be inspected
   const tls = { ...tlsProbe, behindCloudflare };
+
+  // Certificate fallback from Certificate Transparency when the live handshake could not be inspected
   if (!tls.certificate || tls.certificate.error) {
     const ct = await lookupCtCertificate(hostname);
     if (ct.certificate) {
@@ -3756,9 +3895,20 @@ export async function runUrlScan(rawTarget, options = {}) {
     finalUrl
   });
 
-  const altSvc = headers.get('alt-svc') || '';
+  const browserHeaders = browserHeadersFor(screenshot, finalUrl);
+  const altSvc = mergeAltSvc(headers.get('alt-svc'), browserHeaders?.['alt-svc']);
   const http2 = tls.alpn === 'h2' || dns.httpsRecordAlpn?.includes('h2') ? true : (tls.probed && tls.alpn ? false : null);
-  const http3 = /\bh3(-\d+)?=/.test(altSvc) || dns.httpsRecordAlpn?.includes('h3') ? true : null;
+  const quic = describeQuic({
+    altSvc,
+    dnsAlpn: dns.httpsRecordAlpn,
+    responded: !!finalResponse || !!browserHeaders
+  });
+  const http3 = quic.status === 'advertised' ? true : null;
+  // HTTP/3 always runs over TLS 1.3, so a host offering it supports TLS 1.3 even when it could not be probed
+  if (!tls.probed && (dns.httpsRecordAlpn?.some((p) => /^h3/.test(p)) || (http3 && httpsEndpoint(finalUrl) === `${target.hostname}:${tlsPort}`))) {
+    tls.tls13Evidence = 'The site offers HTTP/3, which always uses TLS 1.3';
+  }
+  tls.postQuantum ||= postQuantumFallback(behindCloudflare, !!tls.tls13Evidence);
   const httpVersionEvidence = [
     ...(finalResponse ? ['HTTP/1.1: response received by scanner'] : []),
     ...(tls.alpn ? [`TLS ALPN negotiated "${tls.alpn}"`] : []),
@@ -3815,6 +3965,7 @@ export async function runUrlScan(rawTarget, options = {}) {
     },
     http: {
       versions: { 'http/1.1': finalResponse ? true : null, h2: http2, h3: http3 },
+      quic,
       evidence: httpVersionEvidence,
       httpsEnforcement,
       headers: pickHeaders(headers, { behindCloudflare }),
@@ -3880,6 +4031,10 @@ export const _internal = {
   scoreFindings,
   fingerprintTechnologies,
   probeTls,
+  postQuantumFallback,
+  describeQuic,
+  browserHeadersFor,
+  mergeAltSvc,
   matchAffiliate,
   summarizeBlock,
   analyzeCms,
