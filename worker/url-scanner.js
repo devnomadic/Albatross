@@ -3905,7 +3905,7 @@ export async function runUrlScan(rawTarget, options = {}) {
   });
   const http3 = quic.status === 'advertised' ? true : null;
   // HTTP/3 always runs over TLS 1.3, so a host offering it supports TLS 1.3 even when it could not be probed
-  if (!tls.probed && (dns.httpsRecordAlpn?.some((p) => /^h3/.test(p)) || (http3 && httpsEndpoint(finalUrl) === `${hostname}:${tlsPort}`))) {
+  if (!tls.probed && (dns.httpsRecordAlpn?.some((p) => /^h3/.test(p)) || (http3 && httpsEndpoint(finalUrl) === `${target.hostname}:${tlsPort}`))) {
     tls.tls13Evidence = 'The site offers HTTP/3, which always uses TLS 1.3';
   }
   tls.postQuantum ||= postQuantumFallback(behindCloudflare, !!tls.tls13Evidence);

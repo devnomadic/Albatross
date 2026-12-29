@@ -1,7 +1,7 @@
 // TLS version and post-quantum results, using a pretend server instead of a real connection
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { _internal } from '../../worker/url-scanner.js';
+import { runUrlScan, _internal } from '../../worker/url-scanner.js';
 
 const { browserHeadersFor, probeTls } = _internal;
 
@@ -111,5 +111,31 @@ describe('Browser headers', () => {
   });
   test('ignored when the browser did not load a page', () => {
     assert.equal(browserHeadersFor({ success: false }, 'https://example.com/'), null);
+  });
+});
+
+describe('TLS 1.3 evidence for sites that cannot be probed', () => {
+  /** Scans a Cloudflare address whose replies all carry the given headers, without using the network */
+  async function scan(t, url, reply) {
+    t.mock.method(globalThis, 'fetch', async (input) => reply(String(input.url ?? input)));
+    const { status, body } = await runUrlScan(url, { env: {}, screenshot: false, domainBlocklists: false });
+    assert.equal(status, 200);
+    return body.tls;
+  }
+  const http3Page = () => new Response('<html></html>', { headers: { 'alt-svc': 'h3=":443"', 'content-type': 'text/html' } });
+
+  for (const url of ['https://104.16.132.229/', 'http://104.16.132.229/', 'https://[2606:4700::6810:84e5]/']) {
+    test(`${url} offering HTTP/3`, async (t) => {
+      const tls = await scan(t, url, http3Page);
+      assert.match(tls.tls13Evidence, /HTTP\/3/);
+      assert.equal(tls.postQuantum.status, 'likely');
+    });
+  }
+  test('HTTP/3 on another port is not evidence', async (t) => {
+    const tls = await scan(t, 'https://104.16.132.229:8443/', (url) => url.startsWith('https://104.16.132.229:8443/')
+      ? new Response(null, { status: 302, headers: { location: 'https://104.16.132.229/' } })
+      : http3Page());
+    assert.equal(tls.tls13Evidence, undefined);
+    assert.equal(tls.postQuantum.status, 'unknown');
   });
 });
