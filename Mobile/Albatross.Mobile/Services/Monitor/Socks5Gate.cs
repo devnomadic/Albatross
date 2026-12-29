@@ -140,8 +140,10 @@ public sealed class Socks5Gate : IDisposable
             var username = await ReadBytesAsync(client, buffer[1], token).ConfigureAwait(false);
             await ReadExactlyAsync(client, buffer.AsMemory(0, 1), token).ConfigureAwait(false);
             var password = await ReadBytesAsync(client, buffer[0], token).ConfigureAwait(false);
-            var authorised = CryptographicOperations.FixedTimeEquals(username, Encoding.ASCII.GetBytes(Username))
-                             & CryptographicOperations.FixedTimeEquals(password, Encoding.ASCII.GetBytes(Password));
+            // Both are always compared, so the timing doesn't reveal which one was wrong
+            var usernameMatches = CryptographicOperations.FixedTimeEquals(username, Encoding.ASCII.GetBytes(Username));
+            var passwordMatches = CryptographicOperations.FixedTimeEquals(password, Encoding.ASCII.GetBytes(Password));
+            var authorised = usernameMatches && passwordMatches;
             await SendAllAsync(client, new byte[] { 1, authorised ? (byte)0 : (byte)1 }, token).ConfigureAwait(false);
             if (!authorised) return;
 
@@ -260,7 +262,7 @@ public sealed class Socks5Gate : IDisposable
         }
         finally
         {
-            session.Cancel();
+            await session.CancelAsync().ConfigureAwait(false);
             await relay.ConfigureAwait(false);
         }
     }

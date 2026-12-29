@@ -41,6 +41,7 @@ public sealed class ThreatMonitorVpnService : VpnService
     public const string ActionStart = "com.devnomadic.albatross.monitor.START";
     public const string ActionStop = "com.devnomadic.albatross.monitor.STOP";
 
+#pragma warning disable S1313 // "Do not hardcode IP addresses": these are fixed by design
     // Private addresses used only inside the tunnel
     private const string TunAddress = "10.111.222.1";
     private const string DnsAddress = "10.111.222.53";
@@ -49,6 +50,7 @@ public sealed class ThreatMonitorVpnService : VpnService
     private const int Mtu = 1500;
     private const int FullTunnelMtu = 8500; // hev-socks5-tunnel's recommended size; packets never leave the device
     private const string TunAddress6 = "fd6e:6d6f:6e69:746f::1";
+#pragma warning restore S1313
     private const string LogTag = "AlbatrossMonitor";
 
     private const string StatusChannel = "monitor_status";
@@ -79,18 +81,20 @@ public sealed class ThreatMonitorVpnService : VpnService
         MonitorLog.Initialize(EventLogPath);
         global::Android.Util.Log.Info(LogTag, $"Start command: {intent?.Action ?? "(restart)"}");
 
+        // Start and stop run with CancellationToken.None on purpose: _cts belongs to the running tunnel, and these
+        // are the calls that cancel and replace it
         if (intent?.Action == ActionStop)
         {
             _ = Task.Run(async () =>
             {
                 await StopAsync();
                 StopSelf();
-            });
+            }, CancellationToken.None);
             return StartCommandResult.NotSticky;
         }
 
         // ActionStart, the always-on VPN intent, or a sticky restart (null intent)
-        _ = Task.Run(StartAsync);
+        _ = Task.Run(StartAsync, CancellationToken.None);
         return StartCommandResult.Sticky;
     }
 
@@ -102,7 +106,7 @@ public sealed class ThreatMonitorVpnService : VpnService
         {
             await StopAsync();
             StopSelf();
-        });
+        }, CancellationToken.None);
         base.OnRevoke();
     }
 
@@ -119,7 +123,7 @@ public sealed class ThreatMonitorVpnService : VpnService
 
     private async Task StartAsync()
     {
-        await _lifecycle.WaitAsync();
+        await _lifecycle.WaitAsync(CancellationToken.None);
         try
         {
             MonitorLog.SetStatus(MonitorStatus.Starting, "Loading threat lists…");
@@ -128,7 +132,7 @@ public sealed class ThreatMonitorVpnService : VpnService
             var lists = ThreatLists.Current;
             if (lists is null || DateTimeOffset.UtcNow - lists.OldestDownload > ThreatLists.MaxAge)
             {
-                lists = await ThreatLists.LoadAsync(Http, CacheDirectory);
+                lists = await ThreatLists.LoadAsync(Http, CacheDirectory, cancellationToken: CancellationToken.None);
             }
             if (lists.IsEmpty)
             {
@@ -197,7 +201,7 @@ public sealed class ThreatMonitorVpnService : VpnService
 
     private async Task StopAsync()
     {
-        await _lifecycle.WaitAsync();
+        await _lifecycle.WaitAsync(CancellationToken.None);
         try
         {
             StopTunnel();
@@ -224,14 +228,14 @@ public sealed class ThreatMonitorVpnService : VpnService
         _tun = null;
     }
 
-    private async Task RefreshListsAsync()
+    private static async Task RefreshListsAsync()
     {
         try
         {
             var lists = ThreatLists.Current;
             if (lists is not null && DateTimeOffset.UtcNow - lists.OldestDownload < ThreatLists.MaxAge) return;
             // Lookups use the new lists straight away
-            await ThreatLists.LoadAsync(Http, CacheDirectory);
+            await ThreatLists.LoadAsync(Http, CacheDirectory, cancellationToken: CancellationToken.None);
         }
         catch (Exception)
         {
@@ -291,7 +295,7 @@ public sealed class ThreatMonitorVpnService : VpnService
         global::Android.Util.Log.Error(LogTag, $"Full tunnel stopped unexpectedly ({result})");
         _ = Task.Run(async () =>
         {
-            await _lifecycle.WaitAsync();
+            await _lifecycle.WaitAsync(CancellationToken.None);
             try
             {
                 StopTunnel();
@@ -303,7 +307,7 @@ public sealed class ThreatMonitorVpnService : VpnService
                 _lifecycle.Release();
             }
             StopSelf();
-        });
+        }, CancellationToken.None);
     }
 
     /// <summary>
@@ -502,7 +506,9 @@ public sealed class ThreatMonitorVpnService : VpnService
     }
 
     /// <summary>Public resolvers used only when the network's own DNS servers stop answering.</summary>
+#pragma warning disable S1313 // well-known public resolvers, used only when the network's DNS fails
     private static readonly IPAddress[] FallbackDns = [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("8.8.8.8")];
+#pragma warning restore S1313
 
     /// <summary>How long to skip the network's DNS servers after they all failed to answer.</summary>
     private static readonly TimeSpan NetworkDnsRetry = TimeSpan.FromSeconds(60);
@@ -547,7 +553,7 @@ public sealed class ThreatMonitorVpnService : VpnService
         }
         finally
         {
-            race.Cancel(); // stop the slower queries
+            await race.CancelAsync(); // stop the slower queries
         }
     }
 

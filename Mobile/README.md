@@ -135,7 +135,7 @@ variable. Keystores and other signing files are git-ignored.
 **Locally:**
 
 ```bash
-Mobile/scripts/publish-android-release.sh 1.0 2   # display version, version code
+Mobile/scripts/publish-android-release.sh 1.1.0 2   # display version, version code
 ```
 
 It uses `~/.keystores/albatross-upload.keystore`, reads the password from the macOS Keychain item

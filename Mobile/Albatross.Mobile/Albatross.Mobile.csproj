@@ -16,8 +16,11 @@
     <ApplicationTitle>Albatross</ApplicationTitle>
     <ApplicationId>com.devnomadic.albatross</ApplicationId>
     <!-- CI overrides both: display version from the mobile-v* tag, version code from the run number -->
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>1.1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
+
+    <!-- LibraryImport (FullTunnel's native calls) generates marshalling code that needs unsafe blocks -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
     <!-- Use Homebrew's JDK 21 when present and nothing else was configured (JAVA_HOME / IDE setting win) -->
     <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' And '$(JAVA_HOME)' == '' And Exists('/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home')">/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home</JavaSdkDirectory>

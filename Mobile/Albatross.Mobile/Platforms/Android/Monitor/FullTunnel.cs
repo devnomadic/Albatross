@@ -10,7 +10,7 @@ namespace Albatross.Mobile.Monitor;
 /// which checks the destination before relaying it.
 /// </summary>
 /// <remarks>hev-socks5-tunnel is a process-wide singleton: only one instance may run at a time.</remarks>
-internal sealed class FullTunnel : IDisposable
+internal sealed partial class FullTunnel : IDisposable
 {
     private readonly Socks5Gate _gate;
     private readonly int _tunFd;
@@ -58,13 +58,6 @@ internal sealed class FullTunnel : IDisposable
         _thread.Start();
     }
 
-    /// <summary>Packets and bytes through the tunnel since it started.</summary>
-    public (ulong TxPackets, ulong TxBytes, ulong RxPackets, ulong RxBytes) Stats()
-    {
-        Native.Stats(out var txPackets, out var txBytes, out var rxPackets, out var rxBytes);
-        return (txPackets, txBytes, rxPackets, rxBytes); // size_t: 64-bit on the ABIs shipped
-    }
-
     /// <summary>Stops the native stack and the gate. The tun fd stays open: it belongs to the caller.</summary>
     public void Dispose()
     {
@@ -78,18 +71,15 @@ internal sealed class FullTunnel : IDisposable
         _gate.Dispose();
     }
 
-    private static class Native
+    private static partial class Native
     {
         private const string Library = "hev-socks5-tunnel";
 
         /// <summary>Runs the tunnel until <see cref="Quit"/>; returns 0, or -1 on error.</summary>
-        [DllImport(Library, EntryPoint = "hev_socks5_tunnel_main_from_str")]
-        public static extern int MainFromString(byte[] config, uint length, int tunFd);
+        [LibraryImport(Library, EntryPoint = "hev_socks5_tunnel_main_from_str")]
+        public static partial int MainFromString([In] byte[] config, uint length, int tunFd);
 
-        [DllImport(Library, EntryPoint = "hev_socks5_tunnel_quit")]
-        public static extern void Quit();
-
-        [DllImport(Library, EntryPoint = "hev_socks5_tunnel_stats")]
-        public static extern void Stats(out nuint txPackets, out nuint txBytes, out nuint rxPackets, out nuint rxBytes);
+        [LibraryImport(Library, EntryPoint = "hev_socks5_tunnel_quit")]
+        public static partial void Quit();
     }
 }
