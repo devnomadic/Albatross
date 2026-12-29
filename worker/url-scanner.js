@@ -1843,8 +1843,9 @@ async function probePostQuantum(connect, hostname, port, tls13) {
   if (probe.supported && PQ_GROUPS[probe.group]) {
     return { status: 'supported', group: PQ_GROUPS[probe.group], source, detail: 'The server accepted a post-quantum key exchange' };
   }
-  // handshake_failure / insufficient_security: nothing in common with the groups offered
-  if ([40, 71].includes(probe.alert?.description)) {
+  // handshake_failure / insufficient_security: nothing in common with the groups offered. If the ordinary
+  // probe was refused as well, the cause may be something else, so that proves nothing
+  if (tls13.supported && [40, 71].includes(probe.alert?.description)) {
     return { status: 'not-supported', source, detail: 'The server refused a post-quantum-only connection' };
   }
   return { status: 'unknown', source, detail: 'The server gave no clear answer to the post-quantum probe' };
@@ -1875,6 +1876,15 @@ function postQuantumFallback(behindCloudflare, hasTls13) {
       ? 'Not tested: Workers cannot probe Cloudflare addresses, and there was no sign that the site uses TLS 1.3'
       : 'The key exchange could not be tested for this site'
   };
+}
+
+/**
+ * The headers the browser received, but only if it ended up on the same host as the scanner's own request.
+ * The two can be redirected differently, and another host's headers say nothing about this one.
+ */
+function browserHeadersFor(screenshot, finalUrl) {
+  const host = safeHost(screenshot.finalUrl);
+  return host && host === safeHost(finalUrl) ? screenshot._mainHeaders : null;
 }
 
 /**
@@ -1930,7 +1940,11 @@ async function probeTls(connect, hostname, port, { skipReason } = {}) {
 
   return {
     probed: true,
-    versions: Object.fromEntries(keys.map((k) => [k, byKey[k].supported])),
+    versions: {
+      ...Object.fromEntries(keys.map((k) => [k, byKey[k].supported])),
+      // A server that insists on post-quantum refuses the ordinary probe, but it does support TLS 1.3
+      tls1_3: byKey.tls1_3.supported || postQuantum.status === 'supported'
+    },
     preferredCipher: byKey.tls1_3.supported ? byKey.tls1_3.cipherSuite : byKey.tls1_2.cipherSuite || null,
     tls12Cipher: byKey.tls1_2.supported ? byKey.tls1_2.cipherSuite : null,
     alpn: byKey.tls1_2.alpn || null,
@@ -3865,10 +3879,11 @@ export async function runUrlScan(rawTarget, options = {}) {
 
   const altSvc = headers.get('alt-svc') || '';
   const http2 = tls.alpn === 'h2' || dns.httpsRecordAlpn?.includes('h2') ? true : (tls.probed && tls.alpn ? false : null);
+  const browserHeaders = browserHeadersFor(screenshot, finalUrl);
   const quic = describeQuic({
-    altSvc: altSvc || screenshot._mainHeaders?.['alt-svc'],
+    altSvc: altSvc || browserHeaders?.['alt-svc'],
     dnsAlpn: dns.httpsRecordAlpn,
-    responded: !!finalResponse || !!screenshot._mainHeaders
+    responded: !!finalResponse || !!browserHeaders
   });
   const http3 = quic.status === 'advertised' ? true : null;
   // HTTP/3 always runs over TLS 1.3, so a host offering it supports TLS 1.3 even when it could not be probed
@@ -4000,6 +4015,7 @@ export const _internal = {
   probeTls,
   postQuantumFallback,
   describeQuic,
+  browserHeadersFor,
   matchAffiliate,
   summarizeBlock,
   analyzeCms,

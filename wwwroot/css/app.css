@@ -666,8 +666,18 @@ pre {
 .json-toggle {
     display: inline-block;
     width: 1rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
     color: var(--alb-json-key);
     user-select: none;
+}
+
+.json-toggle:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 1px;
 }
 
 .json-toggle-empty {

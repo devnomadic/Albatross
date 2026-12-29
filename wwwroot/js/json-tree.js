@@ -32,7 +32,7 @@
     }
 
     function keySpanHtml(key) {
-        return key !== null ? '<span class="json-key">"' + escapeHtml(String(key)) + '"</span><span class="json-colon">: </span>' : '';
+        return key !== null ? '<span class="json-key">' + escapeHtml(JSON.stringify(key)) + '</span><span class="json-colon">: </span>' : '';
     }
 
     // The comma between siblings, so the visible text can be copied as valid JSON
@@ -41,6 +41,13 @@
         comma.className = 'json-colon';
         comma.textContent = ',';
         return comma;
+    }
+
+    // Opens or closes one node, keeping the arrow and the state read out by screen readers in step
+    function setCollapsed(li, toggle, collapsed) {
+        li.classList.toggle('json-collapsed', collapsed);
+        toggle.textContent = collapsed ? '▶' : '▼';
+        toggle.setAttribute('aria-expanded', String(!collapsed));
     }
 
     // needsComma: this node is followed by a sibling
@@ -60,9 +67,14 @@
             const entries = isArray ? value.map((v, i) => [i, v]) : Object.entries(value);
             const hasChildren = entries.length > 0;
 
-            const toggle = document.createElement('span');
+            // A real button, so it can be reached with Tab and pressed with Enter or Space
+            const toggle = document.createElement(hasChildren ? 'button' : 'span');
             toggle.className = 'json-toggle' + (hasChildren ? '' : ' json-toggle-empty');
-            toggle.textContent = hasChildren ? '▼' : '';
+            if (hasChildren) {
+                toggle.type = 'button';
+                toggle.setAttribute('aria-label', key ?? (isArray ? 'list' : 'object'));
+                setCollapsed(li, toggle, false);
+            }
             row.appendChild(toggle);
 
             const keyEl = document.createElement('span');
@@ -103,10 +115,10 @@
             if (needsComma) bracketClose.appendChild(commaSpan());
             li.appendChild(bracketClose);
 
+            // Also receives clicks on the button inside the row, including those made with the keyboard
             row.addEventListener('click', function (e) {
                 e.stopPropagation();
-                const collapsed = li.classList.toggle('json-collapsed');
-                toggle.textContent = collapsed ? '▶' : '▼';
+                setCollapsed(li, toggle, !li.classList.contains('json-collapsed'));
             });
         } else {
             const keyEl = document.createElement('span');
@@ -150,8 +162,7 @@
         container.querySelectorAll('.json-tree-node').forEach(function (li) {
             const toggle = li.querySelector(':scope > .json-tree-row > .json-toggle');
             if (!toggle || toggle.classList.contains('json-toggle-empty')) return;
-            li.classList.toggle('json-collapsed', collapsed);
-            toggle.textContent = collapsed ? '▶' : '▼';
+            setCollapsed(li, toggle, collapsed);
         });
     };
 })();
